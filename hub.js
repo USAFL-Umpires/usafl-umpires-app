@@ -81,7 +81,7 @@
     library: [
       { title: "Boundary throw-ins", summary: "Technique, distance and where to stand.", discipline: "boundary", minutes: 15, done: true },
       { title: "Positioning at stoppages", summary: "Where to set up for bounces, throw-ins and ball-ups.", discipline: "field", minutes: 20, done: true },
-      { title: "Goal umpire signals", summary: "Goals, behinds, touched and out on the full.", discipline: "goal", minutes: 15, done: false },
+      { title: "Goal Umpire signals", summary: "Goals, behinds, touched and out on the full.", discipline: "goal", minutes: 15, done: false },
       { title: "Working as a team of three", summary: "Who watches what when the ball is in dispute.", discipline: null, minutes: 20, done: false },
     ],
     // learning_modules + learning_assignments, rolled up for staff
@@ -89,7 +89,7 @@
       { title: "Advantage and play on", discipline: "field", minutes: 25, assigned: 24, completed: 18, overdue: 3, published: true },
       { title: "Holding the ball", discipline: "field", minutes: 30, assigned: 20, completed: 14, overdue: 3, published: true },
       { title: "Boundary throw-ins", discipline: "boundary", minutes: 15, assigned: 12, completed: 9, overdue: 2, published: true },
-      { title: "Goal umpire signals", discipline: "goal", minutes: 15, assigned: 6, completed: 3, overdue: 0, published: true },
+      { title: "Goal Umpire signals", discipline: "goal", minutes: 15, assigned: 6, completed: 3, overdue: 0, published: true },
       { title: "Reading the play", discipline: "field", minutes: 35, assigned: 0, completed: 0, overdue: 0, published: false },
     ],
     // appointments + events
@@ -207,10 +207,10 @@
   const initials = (n) => n.trim().split(/\s+/).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
 
   const ROLES = {
-    applicant: { label: "Prospective", title: "Prospective umpire" },
-    visitor: { label: "Visiting", title: "Visiting umpire, Nationals 2027" },
-    umpire: { label: "Umpire", title: "Field and boundary umpire" },
-    staff: { label: "Committee", title: "Committee admin" },
+    applicant: { label: "Prospective", title: "Prospective Umpire" },
+    visitor: { label: "Visiting", title: "Visiting Umpire, Nationals 2027" },
+    umpire: { label: "Umpire", title: "Field and Boundary Umpire" },
+    staff: { label: "Committee", title: "Committee Admin" },
   };
   const NAV = {
     visitor: [["home", "Home", "home"], ["trip", "Your trip", "flag"], ["ready", "Before you fly", "list"], ["announcements", "Announcements", "megaphone"], null, ["profile", "Profile", "user"]],
@@ -241,11 +241,11 @@
   const LIVE_ROLE = { applicant: "applicant", umpire: "umpire", coach: "staff", admin: "staff" };
   function roleTitle() {
     if (mode !== "live" || (role !== LIVE_ROLE[me.role] && role !== "visitor")) return ROLES[role].title;
-    if (me.role === "admin") return "Committee admin";
-    if (me.role === "coach") return "Umpire coach";
-    if (me.role === "applicant") return role === "visitor" ? ROLES.visitor.title : "Prospective umpire";
+    if (me.role === "admin") return "Committee Admin";
+    if (me.role === "coach") return "Umpire Coach";
+    if (me.role === "applicant") return role === "visitor" ? ROLES.visitor.title : "Prospective Umpire";
     const d = SAMPLE.profile.disciplines.filter((x) => x !== "coach");
-    return d.length ? cap(d.join(" and ")) + " umpire" : "Umpire";
+    return d.length ? d.map(cap).join(" and ") + " Umpire" : "Umpire";
   }
   // The signed-in person's own row replaces the sample profile; nothing else is live yet.
   function useProfile(row) {
@@ -291,7 +291,7 @@
     const spot = (x, y, n, off) => `<circle class="spot" cx="${x}" cy="${y}" r="9" style="--n:${n}"/><circle class="spot-core ${off ? "off" : ""}" cx="${x}" cy="${y}" r="3.500" style="--n:${n}"/>`;
     return `
     <div class="ground ${firstPaint ? "animate" : ""}">
-      <svg viewBox="0 0 560 520" role="img" aria-label="An Australian football ground showing where the field, boundary and goal umpires work">
+      <svg viewBox="0 0 560 520" role="img" aria-label="An Australian football ground showing where the Field, Boundary and Goal Umpires work">
         <defs>
           <linearGradient id="turf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--turf-a)"/><stop offset="1" stop-color="var(--turf-b)"/></linearGradient>
           <clipPath id="oval"><ellipse cx="280" cy="262" rx="128" ry="196"/></clipPath>
@@ -342,10 +342,28 @@
         <button data-reel-act="full" class="reel-btn" aria-label="Full screen">${icon("expand", "sm")}</button>
       </div>
     </figure>`;
+  // Folded away by default under "What we've been up to"; each viewer's open/closed choice is remembered.
+  let reelOpen = store.get("usafl.hub.reelOpen") === true;
+  const reelBox = () => `
+    <section class="reelbox ${reelOpen ? "open" : ""}">
+      <button class="reelbox-head" data-reelbox aria-expanded="${reelOpen}" aria-controls="reelbox-body">
+        <img class="reelbox-thumb" src="media/reel-poster.webp" alt="" />
+        <span class="reelbox-title"><small>Latest reel</small><b>What we've been up to</b></span>
+        <span class="reelbox-chev">${icon("next", "sm")}</span>
+      </button>
+      <div class="reelbox-body" id="reelbox-body" ${reelOpen ? "" : "hidden"}>${reel()}</div>
+    </section>`;
+  function toggleReelBox(btn) {
+    const box = btn.closest(".reelbox"), body = $(".reelbox-body", box);
+    reelOpen = !reelOpen; store.set("usafl.hub.reelOpen", reelOpen);
+    box.classList.toggle("open", reelOpen); btn.setAttribute("aria-expanded", reelOpen); body.hidden = !reelOpen;
+    if (reelOpen) { initReel(); const v = $("video", body); if (!matchMedia("(prefers-reduced-motion: reduce)").matches) v.play().catch(() => {}); }
+    else { const v = $("video", body); if (v) v.pause(); if (reelObs) { reelObs.disconnect(); reelObs = null; } }
+  }
   let reelObs = null;
   function initReel() {
     if (reelObs) { reelObs.disconnect(); reelObs = null; }
-    const box = $("[data-reel]"); if (!box) return;
+    const box = $("[data-reel]"); if (!box || box.closest("[hidden]")) return;
     const v = $("video", box), seek = $(".reel-seek", box), tm = $(".reel-time", box);
     const ua = navigator.userAgent, apple = /iPad|iPhone|iPod/.test(ua) || (/Safari/.test(ua) && !/Chrome|Chromium|Edg|Android/.test(ua)) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     if (!v.src) v.src = apple && v.canPlayType("application/vnd.apple.mpegurl") ? "media/hls/reel.m3u8" : "media/reel.mp4";
@@ -393,9 +411,9 @@
         field: { name: "Field", num: "Level " + field.level, note: `${field.games} games this year` },
         boundary: { name: "Boundary", num: "Level " + bnd.level, note: `${bnd.games} games this year` },
       },
-      hero: reel(), note: "",
+      hero: "", note: "",
       cards: [
-        { to: "accreditation", name: "Accreditation", tone: "good", val: "Level " + field.level, unit: "Field umpire", viz: pips(Array.from({ length: field.of }, (_, i) => (i < field.level ? "on" : ""))), foot: `<span>Valid to ${monthYear(field.expires_on)}</span>` },
+        { to: "accreditation", name: "Accreditation", tone: "good", val: "Level " + field.level, unit: "Field Umpire", viz: pips(Array.from({ length: field.of }, (_, i) => (i < field.level ? "on" : ""))), foot: `<span>Valid to ${monthYear(field.expires_on)}</span>` },
         { to: "compliance", name: "Compliance", tone: due.length ? "due" : "good", val: `${done} of ${S.compliance.length}`, unit: "requirements complete", viz: pips(S.compliance.map((c) => (c.status === "approved" ? "on" : c.status === "missing" ? "wait" : ""))), foot: due.length ? `<span class="flag">${esc(due[0].name)} due ${dayMonth(due[0].due)}</span>` : done === S.compliance.length ? `<span class="ok">All current</span>` : `<span>With the committee</span>` },
         { to: "appointments", name: "Games", val: games, unit: "umpired this year", viz: bars(S.gamesByMonth), foot: `<span>${S.gamesByMonth[0][0]}</span><span>${S.gamesByMonth[S.gamesByMonth.length - 1][0]}</span>` },
         { to: "learning", name: "Learning", val: S.learning.length, unit: "modules to finish", viz: meter(mod.done), foot: `<span>${esc(mod.title)}</span><span>${fmt(mod.due_on, { weekday: "short" })}</span>` },
@@ -418,11 +436,11 @@
     return {
       sub: gone ? "You withdrew your application. You can send it again from the Application page." : `Your application is with the committee. While you wait, there ${left === 1 ? "is 1 step" : `are ${left} steps`} you can get done now.`,
       callouts: {
-        goal: { name: "Goal umpire", note: "Judges every score and signals it with the flags." },
-        field: { name: "Field umpire", note: "Runs the game: bounces, marks, free kicks." },
-        boundary: { name: "Boundary umpire", note: "Calls the ball out and throws it back in." },
+        goal: { name: "Goal Umpire", note: "Judges every score and signals it with the flags." },
+        field: { name: "Field Umpire", note: "Runs the game: bounces, marks, free kicks." },
+        boundary: { name: "Boundary Umpire", note: "Calls the ball out and throws it back in." },
       },
-      hero: reel(), note: "",
+      hero: "", note: "",
       cards: panel("Your application", "application", `
         <ol class="steps">${names.map((n, i) => `<li class="${i < at ? "done" : i === at ? "now" : ""}"${i === at ? ' aria-current="step"' : ""}>${n}</li>`).join("")}</ol>`, "wide"),
       panels: panel("Getting started", "getting-started", S.onboarding.map((o, i) => `
@@ -442,7 +460,7 @@
         field: { name: "Field", num: S.roster.field, unit: "umpires", note: "9 at Level 3" },
         boundary: { name: "Boundary", num: S.roster.boundary, unit: "umpires", note: "Shortest in the West" },
       },
-      hero: reel(), note: "",
+      hero: "", note: "",
       cards: [
         { to: "applications", name: "Applications", tone: S.queue.length ? "due" : "good", val: S.queue.length, unit: "waiting for review", foot: S.queue.length ? `<span class="flag">Oldest is ${S.queue[0].days} days old</span>` : `<span class="ok">All reviewed</span>` },
         { to: "compliance", name: "Documents", tone: S.docsWaiting.length ? "due" : "good", val: S.docsWaiting.length, unit: "to check", foot: S.docsWaiting.length ? `<span>SafeSport ${S.docsWaiting.filter((e) => /SafeSport/.test(e.item)).length}</span><span>Background ${S.docsWaiting.filter((e) => /Background/.test(e.item)).length}</span>` : `<span class="ok">All checked</span>` },
@@ -520,7 +538,7 @@
         <div class="avatar">${esc(initials(a.name))}</div>
         <div class="row-main"><b>${esc(a.name)}${trackChip(a)}</b><span>${esc(a.where)}</span></div>
         <div class="row-aside">${isWaiting(a) ? ago(a.days) : `<span class="chip ${a.status}">${STATUS[a.status]}</span>`}</div>
-      </a>`).join("") || `<p class="empty">${appFilter === "waiting" ? "No applications are waiting. New ones show up here as soon as they're submitted." : appFilter === "visiting" ? "No visiting umpires yet. They show up here once they've made a profile." : appFilter === "all" ? "No applications yet." : "No decisions yet."}</p>`;
+      </a>`).join("") || `<p class="empty">${appFilter === "waiting" ? "No applications are waiting. New ones show up here as soon as they're submitted." : appFilter === "visiting" ? "No Visiting Umpires yet. They show up here once they've made a profile." : appFilter === "all" ? "No applications yet." : "No decisions yet."}</p>`;
 
     let decision = "";
     if (cur && isWaiting(cur) && deciding && deciding.id === cur.id) {
@@ -683,7 +701,7 @@
     const S = SAMPLE;
     const card = (d) => {
       const a = S.accreditations.find((x) => x.discipline === d);
-      if (!a) return `<section class="panel acc off">${dchip(d)}<div class="big num">Not yet</div>${pips(["", "", ""])}<p>You aren't accredited as a ${d} umpire. Ask your coach about an assessment.</p></section>`;
+      if (!a) return `<section class="panel acc off">${dchip(d)}<div class="big num">Not yet</div>${pips(["", "", ""])}<p>You aren't accredited as a ${cap(d)} Umpire. Ask your coach about an assessment.</p></section>`;
       return `<section class="panel acc">${dchip(d)}<div class="big num">Level ${a.level}</div>${pips(Array.from({ length: a.of }, (_, i) => (i < a.level ? "on" : "")))}
         <dl class="facts"><div><dt>Awarded</dt><dd>${full(a.awarded_on)}</dd></div><div><dt>Valid to</dt><dd>${full(a.expires_on)}</dd></div><div><dt>Games this year</dt><dd>${a.games}</dd></div></dl></section>`;
     };
@@ -765,7 +783,7 @@
   }
 
   // ---------- announcements ----------
-  const AUDIENCE = { "": "Everyone", umpire: "Umpires", applicant: "Prospective umpires" };
+  const AUDIENCE = { "": "Everyone", umpire: "Umpires", applicant: "Prospective Umpires" };
   function viewAnnouncements() {
     const staff = role === "staff";
     const list = visibleNews().slice().sort((a, b) => (b.draft ? 1 : 0) - (a.draft ? 1 : 0) || (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || a.days - b.days);
@@ -924,7 +942,7 @@
     const prev = lastCounts; lastCounts = live;
     const wasBumped = (n) => n[0] in live && n[0] in prev && prev[n[0]] !== live[n[0]];
     $("#side").innerHTML = `
-      <a class="brand" href="#/home"><img src="icons/icon-192.png" alt="" /><div><b>USAFL Umpires</b><span>${ROLES[role].label} hub</span></div></a>
+      <a class="brand" href="#/home"><img src="icons/icon-192.png" alt="" /><div><b>USAFL Umpires</b><span>Hub</span></div></a>
       <nav class="nav" aria-label="Main">
         ${NAV[role].map((n, i) => n ? `<a href="#/${n[0]}" class="${i >= 3 ? "more" : ""}" ${n[0] === r ? 'aria-current="page"' : ""}>${icon(n[2])}<span>${n[1]}</span>${count(n) ? `<span class="count ${wasBumped(n) ? "bump" : ""}">${count(n)}</span>` : ""}</a>` : '<div class="gap"></div>').join("")}
         <a href="#/more" class="more-link" ${onMore ? 'aria-current="page"' : ""}>${icon("dots")}<span>More</span></a>
@@ -1101,8 +1119,8 @@
 
   // ---------- photos (img/, cropped from the committee's own shots; the umpire is always the subject) ----------
   const photo = (name, alt, pos, cls = "") => `<img class="ph ${cls}" src="img/${name}.webp" alt="${esc(alt)}" style="object-position:${pos || "50% 50%"}" loading="lazy" decoding="async" />`;
-  // One umpire at work (a goal umpire at the posts). It fades into the page rather than sitting in a box.
-  const fieldPhoto = (cls) => `<div class="fade ${cls}">${photo("goal", "A goal umpire in green at the posts, signalling, with mountains behind", "48% 40%")}</div>`;
+  // One umpire at work (a Goal Umpire at the posts). It fades into the page rather than sitting in a box.
+  const fieldPhoto = (cls) => `<div class="fade ${cls}">${photo("goal", "A Goal Umpire in green at the posts, signalling, with mountains behind", "48% 40%")}</div>`;
 
   // ---------- sign-in ----------
   function viewGate() {
@@ -1122,7 +1140,7 @@
           <button class="btn" ${gate.busy ? "disabled" : ""}>${gate.busy ? "Sending" : "Email me a link"}</button>
         </form>
         <p class="hint">New to umpiring? Use the same box. We'll set up your account and you can apply from there.</p>
-        <a class="invite" href="#/visit"><b>Coming from Australia for Nationals 2027?</b><span>Make your visiting umpire profile in about two minutes ${icon("next", "sm")}</span></a>`;
+        <a class="invite" href="#/visit"><b>Coming from Australia for Nationals 2027?</b><span>Make your Visiting Umpire profile in about two minutes ${icon("next", "sm")}</span></a>`;
     return `<div class="gate-wrap">
       <section class="gate-main">
         <div class="gate-top"><div class="brand big"><img src="icons/icon-192.png" alt="USAFL Umpires" /><b>Umpiring Hub</b></div>
@@ -1201,7 +1219,8 @@
         <div><h1 class="hello">G'day, <strong>${esc(SAMPLE.profile.preferred_name)}.</strong></h1><p class="sub">${esc(h.sub)}</p></div>
         <div class="today">${fmt(today, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</div>
       </header>
-      <div class="home ${h.hero ? "" : "solo"} ${role !== "visitor" ? "has-reel" : ""}">
+      ${role !== "visitor" ? reelBox() : ""}
+      <div class="home ${h.hero ? "" : "solo"}">
         ${h.hero ? `<section class="hero">${h.hero}</section>` : ""}
         <div class="cards">${h.cards}</div>
         <div class="panels">${h.panels}</div>
@@ -1233,6 +1252,8 @@
       render(); return;
     }
     const t0 = e.target, S = SAMPLE;
+    const rb = t0.closest("[data-reelbox]");
+    if (rb) { toggleReelBox(rb); return; }
     const ra = t0.closest("[data-reel-act]");
     if (ra) { reelAct(ra); return; }
     const pick = t0.closest("[data-pick]");
