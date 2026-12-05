@@ -1,0 +1,12 @@
+{
+  // Deploy config for usaflumpires.com (Cloudflare Workers Builds runs `wrangler deploy` on every push to main).
+  // Matches the config Cloudflare generated for this Worker, plus a script and a twice-daily schedule.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "usafl-umpires-app",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "assets": { "directory": ".", "binding": "ASSETS" },
+  // 06:17 and 18:17 UTC every day: keeps the free Supabase project from pausing (see worker/index.js).
+  "triggers": { "crons": ["17 6,18 * * *"] }
+}

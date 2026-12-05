@@ -1,0 +1,14 @@
+# Files in this repository that are not part of the website (not published by Cloudflare).
+.git
+.gitignore
+.assetsignore
+.claude
+.DS_Store
+wrangler.jsonc
+worker
+tools
+supabase
+photos-in
+README.md
+vercel.json
+node_modules
