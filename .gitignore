@@ -11,3 +11,6 @@ app/standalone.html
 
 # Original photos dropped in for the hub (only the cropped, web-sized copies in img/ are published)
 photos-in/
+
+# Local-only Worker secrets for `wrangler dev` (never commit)
+.dev.vars
