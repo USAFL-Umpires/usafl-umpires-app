@@ -61,6 +61,8 @@ window.Hub = (function () {
       const rows = await call("/rest/v1/applications", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ user_id: session.user_id, status: "submitted", answers }) }, true);
       return rows[0];
     },
+    // The app can't catch an emailed link, so there people type the six-digit code from the same email.
+    async verifyCode(email, code) { keep(await call("/auth/v1/verify", { method: "POST", body: JSON.stringify({ type: "email", email, token: code }) })); },
     // The emailed link comes back as #access_token=…&refresh_token=… (or #error=…). Returns "in", "error" or null.
     takeRedirect(hash) {
       const p = new URLSearchParams(hash.replace(/^#/, ""));

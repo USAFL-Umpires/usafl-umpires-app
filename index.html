@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" id="theme-color" content="#f6f5f3" />
+  <meta name="theme-color" id="theme-color" content="#eae9e4" />
   <script>
     // Same saved theme as the Nationals app, applied before first paint.
     (function () {
@@ -11,7 +11,7 @@
       try { t = JSON.parse(localStorage.getItem("usafl.theme")); } catch (e) {}
       if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       document.documentElement.dataset.theme = t;
-      document.getElementById("theme-color").content = t === "dark" ? "#0e0d0c" : "#f6f5f3";
+      document.getElementById("theme-color").content = t === "dark" ? "#0e0e0d" : "#eae9e4";
     })();
   </script>
   <script>
@@ -26,16 +26,25 @@
       rs.forEach(function (r) { if (new URL(r.scope).pathname === "/") r.update().catch(function () {}); });
     }).catch(function () {});
   </script>
-  <title>USAFL Umpires</title>
+  <title>USAFL Umpires Hub</title>
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-title" content="USAFL Umpires" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
-  <link rel="preload" href="fonts/barlow-condensed-800.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="hub.css" />
 </head>
 <body>
-  <aside id="side"></aside>
-  <main id="main"><div class="wrap" id="view"></div></main>
+  <header id="top"></header>
+  <main id="view"></main>
+  <nav id="tabs" aria-label="Main"></nav>
+  <div id="bulk" role="region" aria-label="Selected"></div>
   <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="sheet"></dialog>
   <script src="api.js"></script>
+  <script src="hub-icons.js"></script>
+  <script src="hub-data.js"></script>
+  <script src="hub-land.js"></script>
+  <script src="hub-globe.js"></script>
   <script src="hub.js"></script>
 </body>
 </html>
