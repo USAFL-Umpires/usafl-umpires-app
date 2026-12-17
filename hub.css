@@ -416,3 +416,13 @@ body.out, body.focus { background: var(--bg); } body.out #top, body.out #tabs { 
 .org.ua { background: var(--brand); color: var(--on-brand); } .org.afl { background: #21489d; color: #fff; } .org.ua .btn, .org.afl .btn { background: rgba(255, 255, 255, 0.2); color: inherit; } .org.ua .btn:hover, .org.afl .btn:hover { background: rgba(255, 255, 255, 0.32); }
 .face.pic { overflow: hidden; padding: 0; background: var(--raise); } .face.pic img { width: 100%; height: 100%; object-fit: cover; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
 .me-photo { position: relative; flex: none; cursor: pointer; border-radius: 50%; } .me-photo .pen { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--bg); color: var(--ink); box-shadow: 0 0 0 3px var(--page); transition: transform 0.15s var(--ease); } .me-photo:hover .pen { transform: scale(1.08); } .me-photo:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 4px; } .photo-acts { display: flex; gap: 8px; margin-top: 12px; } .photo-acts .btn { min-height: 40px; cursor: pointer; } .photo-acts .text { padding: 0 12px; }
+/* Sign-up on portrait phones: the question sits at the bottom, by the thumb, and the map takes whatever height is left,
+   so a short question gets a big map and a long one still fits. */
+@media (max-width: 820px) and (min-height: 481px) {
+  .fly { --sky-min: calc(150px + var(--safe-t)); grid-template-rows: minmax(var(--sky-min), 1fr) auto; }
+  .fly .sky { height: auto; min-height: var(--sky-min); }
+  .fly canvas { inset: 0; height: 100%; }
+  .fly .body { flex: none; }
+}
+@media (max-width: 820px) and (min-height: 481px) and (max-height: 700px) { .fly { --sky-min: calc(96px + var(--safe-t)); } }
+@media (max-width: 820px) and (min-height: 481px) and (max-height: 620px) { .fly { --sky-min: calc(68px + var(--safe-t)); } }
