@@ -1,7 +1,7 @@
 // USAFL Umpires — service worker. Offline support + installability.
 // Bump CACHE when you change app files so clients pick up the new version.
 // The cache name starts "usafl-nationals-" so the retired root worker (/sw.js) never deletes it.
-const CACHE = "usafl-nationals-v1";
+const CACHE = "usafl-nationals-v2";
 const SHELL = [
   "../fonts/barlow-condensed-600.woff2",
   "../fonts/barlow-condensed-700.woff2",

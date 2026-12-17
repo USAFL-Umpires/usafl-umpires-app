@@ -1158,7 +1158,7 @@
       <div class="list">
         ${row(`mailto:${T.directorEmail}`, "mail", `Email ${T.director}`, "Tournament Director")}
         ${row("https://aussierulesusa.com", "ext", "USAFL", "aussierulesusa.com", true)}
-        ${row("https://usaflua.org.au", "ext", "USAFL Umpires Association", "usaflua.org.au", true)}
+        ${row("https://usaflua.org", "ext", "USAFL Umpires Association", "usaflua.org", true)}
       </div>
       <p class="foot-note">Schedule: ${esc(SCHED_LABEL.toLowerCase())} · subject to change${META.publishedAt ? ` · updated ${esc(new Date(META.publishedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }))}` : ""}.<br/>Always confirm at the Big Sheets in Umpire Central.</p>
       ${madeBy()}
