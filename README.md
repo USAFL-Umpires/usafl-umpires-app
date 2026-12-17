@@ -11,7 +11,7 @@
 > (Lucide, ISC). `native/` wraps the same files as the iPhone and Android app; see `native/README.md`.
 >
 > **Sign-in** is email and password (Supabase Auth, called from `api.js`). "Confirm email" should be off in
-> Supabase so people go straight in; if it is on, the hub asks them to open the emailed link first. Accounts made
+> Supabase so people go straight in (Google sign-in appears by itself once the Google provider is on); if it is on, the hub asks them to open the emailed link first. Accounts made
 > before passwords existed use "Forgot password" once to set one.
 
 An all-in-one mobile web app for umpires at the USAFL National Championships

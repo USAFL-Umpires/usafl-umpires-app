@@ -1,5 +1,5 @@
 /* USAFL Umpires hub — the small part of Supabase the hub needs, with no library.
-   Sign-in is by email and password; the only emailed link is for a forgotten password. The key below is the project's publishable key:
+   Sign-in is by email and password, or Google once it is switched on in Supabase; the only emailed link is for a forgotten password. The key below is the project's publishable key:
    it is meant to be public, and row-level security decides what each signed-in person can read. */
 window.Hub = (function () {
   "use strict";
@@ -49,6 +49,9 @@ window.Hub = (function () {
       const u = r.user || r; if (u.identities && !u.identities.length) { const e = new Error("Already registered"); e.status = 422; e.code = "user_already_exists"; throw e; }
       return "confirm";
     },
+    // Google: the browser leaves for Google and comes back to backTo with the session in the address, which takeRedirect reads.
+    async googleOn() { return !!((await call("/auth/v1/settings")).external || {}).google; },
+    googleUrl(backTo) { return URL + "/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=" + encodeURIComponent(backTo); },
     resendConfirm(email, backTo) { return call("/auth/v1/resend?redirect_to=" + encodeURIComponent(backTo), { method: "POST", body: JSON.stringify({ type: "signup", email }) }); },
     sendReset(email, backTo) { return call("/auth/v1/recover?redirect_to=" + encodeURIComponent(backTo), { method: "POST", body: JSON.stringify({ email }) }); },
     setPassword(password) { return call("/auth/v1/user", { method: "PUT", body: JSON.stringify({ password }) }, true); },

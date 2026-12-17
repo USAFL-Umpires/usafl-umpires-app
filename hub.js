@@ -445,12 +445,19 @@
   // Safari and Firefox offer to save the password on their own; Chrome is surer when asked.
   const offerToSave = (id, password, name) => { if (!NATIVE && window.PasswordCredential) navigator.credentials.store(new window.PasswordCredential({ id, password, name: name || id })).catch(() => {}); };
   function openGate(view, more) { mode = "gate"; Object.assign(gate, { view, mail: "", error: "", notice: "", busy: false }, more); render(); }
+  // "Continue with Google" only shows once Google is switched on in Supabase. Google refuses to open inside an app's own web view, so the phone apps leave it out.
+  let googleOn = !NATIVE && !!store.get("usafl.hub.google");
+  const googleBtn = () => `<button type="button" class="btn goog" data-google ${googleOn ? "" : "hidden"}><svg viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.33-1.58-5.04-3.71H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.96 10.71a5.41 5.41 0 0 1 0-3.42V4.96H.96a9 9 0 0 0 0 8.08l3-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59A9 9 0 0 0 .96 4.96l3 2.33C4.67 5.16 6.66 3.58 9 3.58z"/></svg>Continue with Google</button>`;
+  function checkGoogle() {
+    if (NATIVE) return;
+    Hub.googleOn().then((on) => { googleOn = on; store.set("usafl.hub.google", on || null); $$("[data-google]").forEach((b) => { b.hidden = !on; }); }).catch(() => {});
+  }
   function viewGate() {
     const g = gate, err = g.error ? `<p class="err" id="g-e" role="alert">${esc(g.error)}</p>` : "", email = `<label class="field"><span>Email</span><input type="email" id="g-email" name="email" autocomplete="username" inputmode="email" value="${esc(g.email)}" /></label>`;
     const form = (inner, label, busy) => `<form id="gate-form" novalidate>${inner}${err}<button class="btn ink" ${g.busy ? "disabled" : ""}>${g.busy ? busy : label}</button></form>`, to = (view, label) => `<button class="btn" data-gate="${view}">${label}</button>`;
     const V = {
-      in: () => `<h1>Sign in</h1>${g.notice ? `<p class="tell" role="status">${esc(g.notice)}</p>` : ""}${form(email + pwField("g-pw", "Password", "current-password", `<button type="button" class="lost" data-gate="forgot">Forgot password</button>`), "Sign in", "Signing in")}<div class="alt">${to("join", "Create an account")}</div><a class="invite" href="#/visit">${icon("plane")}<span>Coming from Australia for Nationals 2027?</span>${icon("arrow-right")}</a>`,
-      join: () => `<h1>Create your account</h1>${form(`<label class="field"><span>Full name</span><input id="g-name" name="name" autocomplete="name" /></label>` + email + pwField("g-pw", `Password (${PW_MIN} or more characters)`, "new-password"), "Create account", "Creating")}<div class="alt">${to("in", "I have an account")}</div>`,
+      in: () => `<h1>Sign in</h1>${g.notice ? `<p class="tell" role="status">${esc(g.notice)}</p>` : ""}${form(email + pwField("g-pw", "Password", "current-password", `<button type="button" class="lost" data-gate="forgot">Forgot password</button>`), "Sign in", "Signing in")}<div class="alt">${googleBtn()}${to("join", "Create an account")}</div><a class="invite" href="#/visit">${icon("plane")}<span>Coming from Australia for Nationals 2027?</span>${icon("arrow-right")}</a>`,
+      join: () => `<h1>Create your account</h1>${form(`<label class="field"><span>Full name</span><input id="g-name" name="name" autocomplete="name" /></label>` + email + pwField("g-pw", `Password (${PW_MIN} or more characters)`, "new-password"), "Create account", "Creating")}<div class="alt">${googleBtn()}${to("in", "I have an account")}</div>`,
       forgot: () => `<h1>Reset your password</h1>${form(email, "Email me a reset link", "Sending")}<div class="alt">${to("in", "Back to sign in")}</div>`,
       mail: () => `<h1>Check your email</h1><p>Open the link we sent to <b style="color:var(--ink)">${esc(g.email)}</b> ${g.mail === "reset" ? "to choose a new password" : "on any device, then sign in"}</p>${err}<div class="alt">${to("in", "Back to sign in")}<button class="btn" data-resend ${g.busy ? "disabled" : ""}>${g.busy ? "Sending" : "Send it again"}</button></div>`,
       new: () => `<h1>Choose a new password</h1>${form(pwField("g-pw", `Password (${PW_MIN} or more characters)`, "new-password"), "Save and sign in", "Saving")}`,
@@ -639,6 +646,7 @@
     if (on("[data-preview]")) { mode = "preview"; go("#/home"); return; }
     if (on("[data-signin]") || on("[data-signout]")) { const live = mode === "live"; mode = "gate"; me = null; Object.assign(gate, { view: "in", mail: "", error: "", notice: live ? "You're signed out." : "" }); if (live) { Hub.signOut(); history.replaceState(null, "", location.pathname + location.search + "#/home"); } render(); scrollTo(0, 0); return; }
     if (on("[data-resend]")) return resendMail();
+    if (on("[data-google]")) { sessionStorage.setItem("usafl.hub.viaGoogle", "1"); location.href = Hub.googleUrl(BACK); return; }
     if ((b = on("[data-gate]"))) { if ($("#g-email")) gate.email = $("#g-email").value.trim(); openGate(b.dataset.gate); const f = $("#gate-form input"); if (f) f.focus({ preventScroll: true }); return; }
     if ((b = on("[data-peek]"))) { const i = $("#" + b.dataset.peek), show = i.type === "password"; i.type = show ? "text" : "password"; b.textContent = show ? "Hide" : "Show"; b.setAttribute("aria-label", show ? "Hide password" : "Show password"); return; }
     if (on("[data-password]")) return passwordSheet();
@@ -705,7 +713,9 @@
   // ?preview=nogames and ?preview=offseason show the empty states (sample data only).
   const pv = new URLSearchParams(location.search).get("preview"); if (pv === "nogames" || pv === "offseason") S.appointments = []; if (pv === "offseason") S.events = [];
   applyTheme();
-  const back = Hub.takeRedirect(location.hash); if (back) history.replaceState(null, "", location.pathname + "#/home");
-  if (back === "error") gate.notice = "That link has expired or was already used. Sign in, or reset your password.";
+  const back = Hub.takeRedirect(/[?&]error=/.test(location.search) ? location.search.slice(1) : location.hash); if (back) history.replaceState(null, "", location.pathname + "#/home");
+  const viaGoogle = sessionStorage.getItem("usafl.hub.viaGoogle"); sessionStorage.removeItem("usafl.hub.viaGoogle");
+  if (back === "error") gate.notice = viaGoogle ? "Google sign-in didn't finish. Try again, or use your password." : "That link has expired or was already used. Sign in, or reset your password.";
   if (back === "reset") { gate.view = "new"; render(); } else if (Hub.signedIn) startLive(); else render();
+  if (!Hub.signedIn) checkGoogle();
 })();
