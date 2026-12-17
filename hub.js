@@ -449,14 +449,32 @@
     const g = gate, err = g.error ? `<p class="err" id="g-e" role="alert">${esc(g.error)}</p>` : "", email = `<label class="field"><span>Email</span><input type="email" id="g-email" name="email" autocomplete="username" inputmode="email" value="${esc(g.email)}" /></label>`;
     const form = (inner, label, busy) => `<form id="gate-form" novalidate>${inner}${err}<button class="btn ink" ${g.busy ? "disabled" : ""}>${g.busy ? busy : label}</button></form>`, to = (view, label) => `<button class="btn" data-gate="${view}">${label}</button>`;
     const V = {
-      in: () => `<h1>Sign in</h1>${g.notice ? `<p class="tell" role="status">${esc(g.notice)}</p>` : ""}${form(email + pwField("g-pw", "Password", "current-password", `<button type="button" class="lost" data-gate="forgot">Forgot password</button>`), "Sign in", "Signing in")}<div class="alt">${to("join", "Create an account")}</div><a class="invite" href="#/visit"><span>Coming from Australia for Nationals 2027?</span>${icon("arrow-right")}</a>`,
+      in: () => `<h1>Sign in</h1>${g.notice ? `<p class="tell" role="status">${esc(g.notice)}</p>` : ""}${form(email + pwField("g-pw", "Password", "current-password", `<button type="button" class="lost" data-gate="forgot">Forgot password</button>`), "Sign in", "Signing in")}<div class="alt">${to("join", "Create an account")}</div><a class="invite" href="#/visit">${icon("plane")}<span>Coming from Australia for Nationals 2027?</span>${icon("arrow-right")}</a>`,
       join: () => `<h1>Create your account</h1>${form(`<label class="field"><span>Full name</span><input id="g-name" name="name" autocomplete="name" /></label>` + email + pwField("g-pw", `Password (${PW_MIN} or more characters)`, "new-password"), "Create account", "Creating")}<div class="alt">${to("in", "I have an account")}</div>`,
       forgot: () => `<h1>Reset your password</h1>${form(email, "Email me a reset link", "Sending")}<div class="alt">${to("in", "Back to sign in")}</div>`,
       mail: () => `<h1>Check your email</h1><p>Open the link we sent to <b style="color:var(--ink)">${esc(g.email)}</b> ${g.mail === "reset" ? "to choose a new password" : "on any device, then sign in"}</p>${err}<div class="alt">${to("in", "Back to sign in")}<button class="btn" data-resend ${g.busy ? "disabled" : ""}>${g.busy ? "Sending" : "Send it again"}</button></div>`,
       new: () => `<h1>Choose a new password</h1>${form(pwField("g-pw", `Password (${PW_MIN} or more characters)`, "new-password"), "Save and sign in", "Saving")}`,
     };
-    return `<div class="gate"><div class="side"><div class="mark"><img src="icons/icon-192.png" alt="" />USAFL Umpires Hub</div><section class="mid">${V[g.view]()}</section>
-      <nav class="foot" aria-label="More"><button data-preview>Look around with sample data</button><a href="${NATIVE ? "https://usaflumpires.com/nationals/" : "nationals/"}">Nationals 2026</a></nav></div><img class="shot" src="img/signin.webp" alt="" /></div>`;
+    return `<div class="gate ${shown.startsWith("gate") ? "" : "in"}"><div class="crest"><canvas aria-hidden="true"></canvas><img src="img/logo.webp" width="765" height="645" alt="USAFL Umpires Association" /></div>
+      <div class="side"><section class="mid">${V[g.view]()}</section>
+      <nav class="foot" aria-label="More"><button data-preview>Look around with sample data</button><a href="${NATIVE ? "https://usaflumpires.com/nationals/" : "nationals/"}">Nationals 2026</a></nav></div></div>`;
+  }
+  // The dot pattern from the orange cards, rolling slowly and swelling under the pointer.
+  function rollDots(box) {
+    const cv = $("canvas", box), cx = cv.getContext("2d"), gap = 20, still = calm(); let w = 0, h = 0, px = -999, py = -999, near = 0, want = 0;
+    const draw = (now) => {
+      if (!cv.isConnected) return;
+      if (cv.clientWidth !== w || cv.clientHeight !== h) { w = cv.clientWidth; h = cv.clientHeight; const d = Math.min(devicePixelRatio || 1, 2); cv.width = w * d; cv.height = h * d; cx.setTransform(d, 0, 0, d, 0, 0); cx.fillStyle = "#1a0c05"; }
+      const t = still ? 0 : now / 1000, far = Math.hypot(w, h); near += (want - near) * 0.08;
+      cx.clearRect(0, 0, w, h); cx.beginPath();
+      for (let y = gap / 2; y < h; y += gap) for (let x = gap / 2; x < w; x += gap) {
+        const edge = Math.hypot((x - w / 2) / w, (y - h / 2) / h) * 1.9 - 0.62, wave = 0.5 + 0.5 * Math.sin((x * 0.8 + y) / far * 9 - t * 0.7), touch = near * Math.max(0, 1 - Math.hypot(x - px, y - py) / 150);
+        const r = Math.max(0, edge) * (2 + 6.5 * wave) + touch * 4; if (r > 0.4) { cx.moveTo(x + r, y); cx.arc(x, y, Math.min(r, 9), 0, 7); }
+      }
+      cx.fill(); if (!still) requestAnimationFrame(draw);
+    };
+    box.onpointermove = (e) => { const b = box.getBoundingClientRect(); px = e.clientX - b.left; py = e.clientY - b.top; want = 1; }; box.onpointerleave = () => { want = 0; };
+    if (still) new ResizeObserver(() => draw(0)).observe(box); else requestAnimationFrame(draw);
   }
   async function gateSubmit() {
     const g = gate, val = (id) => ($(id) || { value: "" }).value, pass = val("#g-pw"), name = val("#g-name").trim(); if ($("#g-email")) g.email = val("#g-email").trim();
@@ -579,7 +597,7 @@
         const at = visit.sent ? "sent" : visit.step + visit.state; if (at !== flown) { flyTo(first); flown = at; } else if (globe.ontick) flyTo(true);
         shown = "visit"; return;
       }
-      const typed = ["g-name", "g-pw"].map((id) => [id, $("#" + id)]).filter((x) => x[1]).map((x) => [x[0], x[1].value]); view.innerHTML = viewGate();
+      const typed = ["g-name", "g-pw"].map((id) => [id, $("#" + id)]).filter((x) => x[1]).map((x) => [x[0], x[1].value]); view.innerHTML = viewGate(); rollDots($(".crest"));
       if (shown === "gate" + gate.view) typed.forEach(([id, v]) => { if ($("#" + id)) $("#" + id).value = v; }); // a redraw never loses what's typed
       shown = "gate" + gate.view; return;
     }
