@@ -235,8 +235,8 @@
 
   // ---------- visiting from Australia ----------
   const NATS = { starts: new Date(2027, 9, 15), dates: "15–17 October 2027", place: "Warren County, Ohio", venue: "Lebanon Sports Complex" };
-  // What a visiting umpire needs to know. The start page shows the part that decides whether they can come; the rest is
-  // behind "See the weekend" there, and on their Trip page once they've signed up.
+  // What a visiting umpire needs to know. The start page keeps it all under "More info": the part that decides whether they
+  // can come, then "See the weekend" for the rest. It's all on their Trip page once they've signed up.
   const plan = (rows) => `<dl class="plan">${rows.map((r) => `<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join("")}</dl>`;
   const mailTo = (a) => `<a href="mailto:${a}">${a}</a>`;
   const COSTS = [["Flights", "You book and pay for your own, including your US connection"], ["Stay", "We'll try to find you a place for the 4 nights"]];
@@ -284,7 +284,7 @@
       account: ["Last one. Set up your sign-in", `<div class="stack">${inp("email", "Email", 'type="email" name="email" autocomplete="username" inputmode="email" autofocus')}${pwField("fly-pw", `Password (${PW_MIN} or more characters)`, "new-password")}</div>`],
     };
     const err = visitError ? `<p class="err" role="alert">${esc(visitError)}</p>` : "";
-    const body = k === "start" ? `<h1>Come and umpire Nationals in Ohio</h1><p>The USAFL's 30th anniversary Nationals, <span style="white-space:nowrap">${NATS.dates}</span>, just north of Cincinnati</p>${plan([["Level", "Every umpire is welcome, whatever your experience"]].concat(COSTS))}<div class="nav"><button class="btn" data-weekend>See the weekend</button><button class="btn main" data-fly="next">Get your ticket</button></div>`
+    const body = k === "start" ? `<h1>Come and umpire Nationals in Ohio</h1><p>The USAFL's 30th anniversary Nationals, <span style="white-space:nowrap">${NATS.dates}</span></p><details class="info"><summary>More info ${icon("chevron-down", "sm")}</summary><div>${plan([["Level", "Every umpire is welcome, whatever your experience"]].concat(COSTS))}<button class="btn" data-weekend>See the weekend</button></div></details><div class="nav"><button class="btn main" data-fly="next">Get your ticket</button></div>`
       : k === "sent" ? `<h1>You're on the list, ${esc(v.first)}</h1><div class="printer">${ticket(visitName(), visitAnswers(v))}</div>${v.confirm ? `<p style="margin:28px 0 0">Open the link we sent to <b style="color:var(--ink)">${esc(v.email)}</b> on any device, then sign in with your password</p>${err}<div class="nav"><button class="btn main" data-fly="signin">Sign in</button><button class="btn" data-fly="resend" ${visitBusy ? "disabled" : ""}>${visitBusy ? "Sending" : "Send it again"}</button></div>` : `<p style="margin:28px 0 0">We'll email updates to <b style="color:var(--ink)">${esc(v.email)}</b> as Nationals gets closer</p><div class="nav"><button class="btn main" data-fly="enter">Go to my dashboard</button></div>`}`
       : `<form id="fly-form" novalidate style="display:contents"><h1>${Q[k][0]}</h1><div>${Q[k][1]}</div>${err}<div class="nav"><button type="button" class="btn" data-fly="back" aria-label="Back">${icon("chevron-left")}</button><button class="btn main" ${visitBusy ? "disabled" : ""}>${k === "account" ? (visitBusy ? "Printing" : "Print my ticket") : "Next"}</button></div></form>`;
     const f = v.sent ? 1 : Math.max(0, v.step) / FLY.length;
