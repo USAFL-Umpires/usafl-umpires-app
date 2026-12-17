@@ -697,7 +697,7 @@
       if (mode === "loading") { view.innerHTML = `<div class="loading" role="status"><span class="sr">Signing you in</span><i></i><i></i><i></i></div>`; shown = ""; return; }
       if (visiting) {
         const keep = $("#globe"), first = !keep, pw = $("#fly-pw") ? $("#fly-pw").value : ""; view.innerHTML = viewVisit(); if (pw && $("#fly-pw")) $("#fly-pw").value = pw;
-        if (keep) $("#globe").replaceWith(keep); else { const c = $("#globe"); globe = window.HubGlobe(c); c.addEventListener("click", (e) => { const b = c.getBoundingClientRect(), id = globe.hit(e.clientX - b.left, e.clientY - b.top); if (id) pickState(id); }); flown = null; }
+        if (keep) $("#globe").replaceWith(keep); else { const c = $("#globe"); globe = window.HubGlobe(c); const g = globe; if (window.ResizeObserver) new ResizeObserver(() => { if (c.isConnected) g.repaint(); }).observe(c); c.addEventListener("click", (e) => { const b = c.getBoundingClientRect(), id = globe.hit(e.clientX - b.left, e.clientY - b.top); if (id) pickState(id); }); flown = null; }
         const at = visit.sent ? "sent" : visit.step + visit.state; if (at !== flown) { flyTo(first); flown = at; } else if (globe.ontick) flyTo(true);
         shown = "visit"; return;
       }
