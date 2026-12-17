@@ -83,9 +83,9 @@
       { title: "Send your accreditation record", body: "A letter or screenshot from your league or state body", done: false, group: "Now" },
       { title: "Check your US entry requirements", body: "ESTA or visa, before you book anything", done: false, group: "Now" },
       { title: "Complete SafeSport", body: "Needed before you can umpire in the US", done: false, group: "Now" },
-      { title: "Book flights to Cincinnati", body: "Wait until your spot is confirmed", done: false, group: "Once your spot is confirmed" },
+      { title: "Book flights to Cincinnati", body: "Your international flight and your US connection", done: false, group: "Once your spot is confirmed" },
       { title: "Tell us your dates", body: "When you land and when you leave", done: false, group: "Once your spot is confirmed" },
-      { title: "Sort your accommodation", body: "We share the umpire hotel once it's booked", done: false, group: "Once your spot is confirmed" },
+      { title: "Check where you're staying", body: "We'll try to find you a place for the 4 nights", done: false, group: "Once your spot is confirmed" },
     ],
     roster: { field: 34, boundary: 17, goal: 12 },
     // profiles + accreditations + member_compliance, one line per member
