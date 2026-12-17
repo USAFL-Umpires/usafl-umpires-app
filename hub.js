@@ -37,7 +37,8 @@
   let role = ROLES[store.get("usafl.hub.previewRole")] ? store.get("usafl.hub.previewRole") : "umpire";
   let mode = "gate", me = null; // gate = signed out, loading, live = signed in, preview = sample data only
   const LIVE_ROLE = { applicant: "applicant", umpire: "umpire", coach: "staff", admin: "staff" };
-  const gate = { sent: "", error: "", notice: "", busy: false };
+  // view: in, join, forgot, mail (an email is on its way; `mail` says which) or new (choosing a password after a reset link)
+  const gate = { view: "in", email: "", mail: "", error: "", notice: "", busy: false };
   function roleTitle() {
     if (mode === "live" && role === LIVE_ROLE[me.role]) { if (me.role === "admin") return "Committee Admin"; if (me.role === "coach") return "Umpire Coach"; }
     if (role === "staff") return "Committee Admin";
@@ -221,6 +222,7 @@
         <div class="all"><button class="btn main" data-save>Save</button></div></div></section>
       <section class="card"><h2 class="sect">Settings</h2><div class="rows setting"><div><span class="grow"><b>Appearance</b></span><div class="seg" role="group" aria-label="Appearance">${[["light", "Light"], ["dark", "Dark"], ["", "Auto"]].map((o) => `<button data-theme="${o[0]}" aria-pressed="${(t || "") === o[0]}">${o[1]}</button>`).join("")}</div></div>
         ${!NATIVE && APP_LINKS.ios ? `<a href="${APP_LINKS.ios}"><span class="grow"><b>Get the iPhone app</b></span>${icon("chevron-right", "go")}</a>` : ""}${!NATIVE && APP_LINKS.android ? `<a href="${APP_LINKS.android}"><span class="grow"><b>Get the Android app</b></span>${icon("chevron-right", "go")}</a>` : ""}
+        ${mode === "live" ? `<button data-password><span class="grow"><b>Change password</b></span>${icon("chevron-right", "go")}</button>` : ""}
         <button data-signout>${icon("log-out")}<span class="grow"><b>${mode === "live" ? "Sign out" : "Leave sample data"}</b></span></button></div></section></div>`;
   }
 
@@ -250,7 +252,7 @@
       <div class="stub"><span>${NATS.dates}</span><span>${NATS.place.split(", ")[1]}, USA</span></div></div>`;
   }
   const ELSE = "Somewhere else";
-  const FLY = ["name", "home", "what", "years", "level", "been", "heard", "email"];
+  const FLY = ["name", "home", "what", "years", "level", "been", "heard", "account"];
   const blankVisit = () => ({ step: -1, first: "", last: "", state: "", league: "", disciplines: [], years: "", level: "", been: "", note: "", heard: "", heardOther: "", email: "", sent: false });
   let visit = Object.assign(blankVisit(), store.get("usafl.hub.visit") || {}), visitError = "", visitBusy = false, flown = null, visitDir = true;
   const saveVisit = () => store.set("usafl.hub.visit", visit);
@@ -269,12 +271,12 @@
       level: ["What's the highest level you've done?", pickOne("level", ["Juniors", "Community seniors", "State league", "Talent pathway or higher"])],
       been: ["Been to a USAFL Nationals before?", pickOne("been", [["First time", "No, first time"], ["Been before", "Yes"]])],
       heard: ["How did you hear about it?", pickOne("heard", ["A mate or another umpire", "My league or umpiring group", "Social media", "USAFL or a US club", ELSE]) + (v.heard === ELSE ? `<div style="margin-top:20px">${inp("heardOther", "Where did you find us?", 'maxlength="120"')}</div>` : "")],
-      email: ["Where should we send your ticket?", inp("email", "Email", 'type="email" autocomplete="email" inputmode="email" autofocus')],
+      account: ["Last one. Set up your sign-in", `<div class="stack">${inp("email", "Email", 'type="email" name="email" autocomplete="username" inputmode="email" autofocus')}${pwField("fly-pw", `Password (${PW_MIN} or more characters)`, "new-password")}</div>`],
     };
     const err = visitError ? `<p class="err" role="alert">${esc(visitError)}</p>` : "";
     const body = k === "start" ? `<h1>Come and umpire Nationals in Ohio</h1><p>${NATS.dates}, ${NATS.place}</p><div class="nav"><button class="btn main" data-fly="next">Get your ticket</button></div>`
-      : k === "sent" ? `<h1>You're on the list, ${esc(v.first)}</h1><div class="printer">${ticket(visitName(), v)}</div><p style="margin:28px 0 0">${NATIVE ? "Enter the code we sent to" : "Open the link we sent to"} <b style="color:var(--ink)">${esc(v.email)}</b> to finish your account</p>${codeForm()}${err}<div class="nav"><button class="btn" data-fly="resend" ${visitBusy ? "disabled" : ""}>${visitBusy ? "Sending" : "Send it again"}</button><button class="btn text" data-fly="edit">Change my answers</button></div>`
-      : `<form id="fly-form" novalidate style="display:contents"><h1>${Q[k][0]}</h1><div>${Q[k][1]}</div>${err}<div class="nav"><button type="button" class="btn" data-fly="back" aria-label="Back">${icon("chevron-left")}</button><button class="btn main" ${visitBusy ? "disabled" : ""}>${k === "email" ? (visitBusy ? "Sending" : "Print my ticket") : "Next"}</button></div></form>`;
+      : k === "sent" ? `<h1>You're on the list, ${esc(v.first)}</h1><div class="printer">${ticket(visitName(), v)}</div>${v.confirm ? `<p style="margin:28px 0 0">Open the link we sent to <b style="color:var(--ink)">${esc(v.email)}</b> on any device, then sign in with your password</p>${err}<div class="nav"><button class="btn main" data-fly="signin">Sign in</button><button class="btn" data-fly="resend" ${visitBusy ? "disabled" : ""}>${visitBusy ? "Sending" : "Send it again"}</button></div>` : `<p style="margin:28px 0 0">The committee will read your answers and get back to you at <b style="color:var(--ink)">${esc(v.email)}</b></p><div class="nav"><button class="btn main" data-fly="enter">Go to my dashboard</button></div>`}`
+      : `<form id="fly-form" novalidate style="display:contents"><h1>${Q[k][0]}</h1><div>${Q[k][1]}</div>${err}<div class="nav"><button type="button" class="btn" data-fly="back" aria-label="Back">${icon("chevron-left")}</button><button class="btn main" ${visitBusy ? "disabled" : ""}>${k === "account" ? (visitBusy ? "Printing" : "Print my ticket") : "Next"}</button></div></form>`;
     const f = v.sent ? 1 : Math.max(0, v.step) / FLY.length;
     return `<div class="fly ${v.sent ? "sent" : ""}"><section class="panel"><div class="head"><a class="mark" href="#/home" aria-label="USAFL Umpires, home"><img src="icons/icon-192.png" alt="" /></a>${v.step >= 0 || v.sent ? line(f, "Sign-up progress") : `<a class="btn slim" href="#/home" style="margin-left:auto">Sign in</a>`}</div><div class="body ${visitDir ? "in" : ""}">${body}</div></section>
       <section class="sky"><canvas id="globe" data-r="0.46" aria-hidden="true"></canvas><div class="odo" id="odo" aria-hidden="true"></div></section></div>`;
@@ -298,7 +300,7 @@
     if (k === "name") return v.first.trim() ? null : ["Add your first name", "first"];
     if (k === "home") return v.state ? null : ["Pick where you're flying from"];
     if (k === "what") return !v.disciplines.length ? ["Pick at least one"] : v.league.trim() ? null : ["Add your league", "league"];
-    if (k === "email") return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email.trim()) ? null : ["Enter your email address", "email"];
+    if (k === "account") return isEmail(v.email.trim()) ? (($("#fly-pw") || { value: "" }).value.length < PW_MIN ? [`Make your password ${PW_MIN} or more characters`, "fly-pw"] : null) : ["Enter your email address", "email"];
     if (k === "heard" && v.heard === ELSE && !v.heardOther.trim()) return ["Tell us where you found us", "heardOther"];
     return v[k] ? null : ["Pick one"];
   }
@@ -306,18 +308,35 @@
     const v = visit, k = FLY[v.step];
     if (delta > 0 && v.step >= 0) {
       // The last step rechecks every answer, so one started on an older version can't skip a question.
-      const at = k === "email" ? FLY.findIndex(visitGap) : v.step, gap = at < 0 ? null : visitGap(FLY[at]);
-      if (gap) { v.step = at; visitError = gap[0]; visitDir = false; saveVisit(); render(); const el = gap[1] && $(`[data-v="${gap[1]}"]`); if (el) el.focus(); return; }
-      if (k === "email") { sendVisit(); return; }
+      const at = k === "account" ? FLY.findIndex(visitGap) : v.step, gap = at < 0 ? null : visitGap(FLY[at]);
+      if (gap) { v.step = at; visitError = gap[0]; visitDir = false; saveVisit(); render(); const el = gap[1] && $(`[data-v="${gap[1]}"], #${gap[1]}`); if (el) el.focus(); return; }
+      if (k === "account") { sendVisit(); return; }
     }
     visitError = ""; visitDir = true; v.step = Math.max(-1, v.step + delta); saveVisit(); render(); scrollTo(0, 0);
     const f = $("#fly-form input[autofocus]"); if (f && !matchMedia("(max-width: 820px)").matches) f.focus({ preventScroll: true });
   }
   async function sendVisit() {
-    const v = visit, was = v.sent; v.email = v.email.trim(); visitBusy = true; visitError = ""; visitDir = false; render();
-    try { await Hub.sendLink(v.email, BACK, { full_name: visitName(), preferred_name: v.first.trim(), visit: visitAnswers(v) }); v.sent = true; visitDir = !was; saveVisit(); if (was) toast("Sent again"); }
-    catch (e) { visitError = linkError(e); }
+    const v = visit, pass = $("#fly-pw").value; v.email = v.email.trim(); visitBusy = true; visitError = ""; visitDir = false; render();
+    try {
+      const how = await joinOrIn(v.email, pass, { full_name: visitName(), preferred_name: v.first.trim(), visit: visitAnswers(v) });
+      if (how === "in") { const row = await Hub.profile(); if (row && row.role === "applicant" && !(await Hub.application())) await handIn(visitAnswers(v), visitName()); }
+      v.confirm = how === "confirm"; v.sent = true; visitDir = true; saveVisit(); offerToSave(v.email, pass, visitName());
+    } catch (e) {
+      if (e.code === "user_already_exists") { visitBusy = false; v.claim = true; saveVisit(); openGate("in", { email: v.email, notice: "You already have an account with this email. Sign in and your Nationals answers go with it." }); go("#/home"); return; }
+      visitError = Hub.signedIn ? "Your account is ready, but your answers didn't send. Try again." : authError(e);
+    }
     visitBusy = false; render();
+  }
+  async function resendVisit() {
+    visitBusy = true; visitError = ""; visitDir = false; render();
+    try { await Hub.resendConfirm(visit.email, BACK); toast("Sent again"); } catch (e) { visitError = linkError(e); }
+    visitBusy = false; render();
+  }
+  // Puts a visiting umpire's answers in front of the committee and fills in their profile.
+  async function handIn(answers, name) {
+    const app = await Hub.submitApplication(answers);
+    const row = await Hub.saveProfile({ full_name: name || null, preferred_name: (name || "").split(" ")[0] || null, state: answers.state, country: "Australia", home_club: answers.league || null, disciplines: answers.disciplines });
+    return { app, row };
   }
   function viewChecklist() {
     const G = [...new Set(S.visitSteps.map((s) => s.group))];
@@ -409,32 +428,81 @@
 
   // ---------- sign in ----------
   const linkError = (e) => (e.status === 429 ? "You've asked for a few already. Wait a minute, then try again." : e.status ? "We couldn't send that. Check the address and try again." : "You seem to be offline. Check your connection and try again.");
-  const codeForm = () => (NATIVE ? `<form id="code-form" novalidate style="margin-top:20px"><label class="field"><span>Code</span><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" /></label><button class="btn main">Sign in</button></form>` : "");
-  function viewGate() {
-    const mid = gate.sent ? `<h1>Check your email</h1><p>${NATIVE ? "We sent a code to" : "Open the link we sent to"} <b style="color:var(--ink)">${esc(gate.sent)}</b></p>${codeForm()}${gate.error ? `<p class="err" role="alert" style="margin-top:12px">${esc(gate.error)}</p>` : ""}<div class="acts" style="margin-top:28px"><button class="btn" data-resend ${gate.busy ? "disabled" : ""}>${gate.busy ? "Sending" : "Send it again"}</button><button class="btn text" data-other>Use another email</button></div>`
-      : `<h1>Sign in or join</h1>${gate.notice ? `<p class="tell" role="status">${esc(gate.notice)}</p>` : ""}<form id="signin" novalidate><label class="field"><span>Email</span><input type="email" id="si" autocomplete="email" inputmode="email" ${gate.error ? 'aria-invalid="true" aria-describedby="si-e"' : ""} /></label>${gate.error ? `<p class="err" id="si-e" role="alert">${esc(gate.error)}</p>` : ""}<button class="btn main" ${gate.busy ? "disabled" : ""}>${gate.busy ? "Sending" : "Email me a " + (NATIVE ? "code" : "link")}</button></form><a class="invite" href="#/visit">${icon("plane")}<span>Coming from Australia for Nationals 2027?</span>${icon("arrow-right")}</a>`;
-    return `<div class="gate"><section class="side"><div class="mark"><img src="icons/icon-192.png" alt="" />USAFL Umpires Hub</div><div class="mid">${mid}</div><div class="foot"><button data-preview>Look around with sample data</button><a href="${NATIVE ? "https://usaflumpires.com/nationals/" : "nationals/"}">Nationals 2026</a></div></section><section class="pic"><img src="img/goal.webp" alt="A Goal Umpire in green at the posts" /></section></div>`;
+  const PW_MIN = 8, isEmail = (v) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+  const pwField = (id, label, auto) => `<div class="field pw"><label for="${id}">${label}</label><div><input type="password" id="${id}" name="password" autocomplete="${auto}" autocapitalize="none" spellcheck="false" /><button type="button" data-peek="${id}" aria-label="Show password">Show</button></div></div>`;
+  function authError(e) {
+    if (!e.status) return "You seem to be offline. Check your connection and try again.";
+    if (e.status === 429) return "Too many tries. Wait a minute, then try again.";
+    return { invalid_credentials: "That email and password don't match", user_already_exists: "You already have an account with this email", email_exists: "You already have an account with this email", weak_password: "That password is too easy to guess. Try a longer one.", same_password: "That's already your password. Pick a different one.", email_address_invalid: "Check that email address", reauthentication_needed: "Sign out and back in, then try again" }[e.code] || "That didn't work. Try again in a moment.";
   }
-  async function sendLink(email) {
+  // Someone who already has an account and types its password is simply signed in.
+  async function joinOrIn(email, pass, data) {
+    try { return await Hub.signUp(email, pass, BACK, data); }
+    catch (e) { if (e.code !== "user_already_exists" && e.code !== "email_exists") throw e; try { await Hub.signIn(email, pass); return "in"; } catch (x) { e.code = "user_already_exists"; throw e; } }
+  }
+  // Safari and Firefox offer to save the password on their own; Chrome is surer when asked.
+  const offerToSave = (id, password, name) => { if (!NATIVE && window.PasswordCredential) navigator.credentials.store(new window.PasswordCredential({ id, password, name: name || id })).catch(() => {}); };
+  function openGate(view, more) { mode = "gate"; Object.assign(gate, { view, mail: "", error: "", notice: "", busy: false }, more); render(); }
+  function viewGate() {
+    const g = gate, err = g.error ? `<p class="err" id="g-e" role="alert">${esc(g.error)}</p>` : "", email = `<label class="field"><span>Email</span><input type="email" id="g-email" name="email" autocomplete="username" inputmode="email" value="${esc(g.email)}" /></label>`;
+    const form = (inner, label, busy) => `<form id="gate-form" novalidate>${inner}${err}<button class="btn main" ${g.busy ? "disabled" : ""}>${g.busy ? busy : label}</button></form>`, to = (view, label) => `<button class="btn" data-gate="${view}">${label}</button>`;
+    const V = {
+      in: () => `<h1>Sign in</h1>${g.notice ? `<p class="tell" role="status">${esc(g.notice)}</p>` : ""}${form(email + pwField("g-pw", "Password", "current-password"), "Sign in", "Signing in")}<div class="alt">${to("join", "Create an account")}${to("forgot", "Forgot password")}</div><a class="invite" href="#/visit">${icon("plane")}<span>Coming from Australia for Nationals 2027?</span>${icon("arrow-right")}</a>`,
+      join: () => `<h1>Create your account</h1>${form(`<label class="field"><span>Full name</span><input id="g-name" name="name" autocomplete="name" /></label>` + email + pwField("g-pw", `Password (${PW_MIN} or more characters)`, "new-password"), "Create account", "Creating")}<div class="alt">${to("in", "I have an account")}</div>`,
+      forgot: () => `<h1>Reset your password</h1>${form(email, "Email me a reset link", "Sending")}<div class="alt">${to("in", "Back to sign in")}</div>`,
+      mail: () => `<h1>Check your email</h1><p>Open the link we sent to <b style="color:var(--ink)">${esc(g.email)}</b> ${g.mail === "reset" ? "to choose a new password" : "on any device, then sign in"}</p>${err}<div class="alt">${to("in", "Back to sign in")}<button class="btn" data-resend ${g.busy ? "disabled" : ""}>${g.busy ? "Sending" : "Send it again"}</button></div>`,
+      new: () => `<h1>Choose a new password</h1>${form(pwField("g-pw", `Password (${PW_MIN} or more characters)`, "new-password"), "Save and sign in", "Saving")}`,
+    };
+    return `<div class="gate"><section class="side"><div class="mark"><img src="icons/icon-192.png" alt="" />USAFL Umpires Hub</div><div class="mid">${V[g.view]()}</div><div class="foot"><button data-preview>Look around with sample data</button><a href="${NATIVE ? "https://usaflumpires.com/nationals/" : "nationals/"}">Nationals 2026</a></div></section><section class="pic"><img src="img/goal.webp" alt="A Goal Umpire in green at the posts" /></section></div>`;
+  }
+  async function gateSubmit() {
+    const g = gate, val = (id) => ($(id) || { value: "" }).value, pass = val("#g-pw"), name = val("#g-name").trim(); if ($("#g-email")) g.email = val("#g-email").trim();
+    const fail = (m, id) => { g.error = m; g.busy = false; render(); const el = id && $(id); if (el) { el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", "g-e"); el.focus(); } };
+    if (g.view === "join" && !name) return fail("Enter your name", "#g-name");
+    if (g.view !== "new" && !isEmail(g.email)) return fail("Enter your email address", "#g-email");
+    if (g.view === "in" && !pass) return fail("Enter your password", "#g-pw");
+    if ((g.view === "join" || g.view === "new") && pass.length < PW_MIN) return fail(`Make your password ${PW_MIN} or more characters`, "#g-pw");
+    g.busy = true; g.error = ""; render();
+    try {
+      if (g.view === "forgot") { await Hub.sendReset(g.email, BACK); return openGate("mail", { mail: "reset" }); }
+      if (g.view === "new") await Hub.setPassword(pass);
+      else if (g.view === "in") await Hub.signIn(g.email, pass);
+      else if (await joinOrIn(g.email, pass, { full_name: name, preferred_name: name.split(" ")[0] }) === "confirm") return openGate("mail", { mail: "confirm" });
+      if (g.email) offerToSave(g.email, pass, name);
+    } catch (e) {
+      if (e.code === "email_not_confirmed") return openGate("mail", { mail: "confirm" });
+      if (e.code === "user_already_exists") return openGate("in", { notice: "You already have an account with this email. Sign in, or reset your password." });
+      if (g.view === "new" && e.status === 401) return openGate("forgot", { error: "That link has expired. Send yourself a new one." });
+      return fail(g.view === "forgot" ? linkError(e) : authError(e), g.view === "forgot" ? "#g-email" : "#g-pw");
+    }
+    openGate("in", { email: "" }); startLive();
+  }
+  async function resendMail() {
     gate.busy = true; gate.error = ""; render();
-    try { await Hub.sendLink(email, BACK); gate.sent = email; } catch (e) { gate.error = linkError(e); }
+    try { await (gate.mail === "reset" ? Hub.sendReset : Hub.resendConfirm)(gate.email, BACK); toast("Sent again"); } catch (e) { gate.error = linkError(e); }
     gate.busy = false; render();
+  }
+  const passwordSheet = () => sheet(`<h2>Change password</h2><form id="pw-form" novalidate style="margin-top:20px"><input type="email" name="email" autocomplete="username" value="${esc(S.profile.email)}" hidden />${pwField("new-pw", `New password (${PW_MIN} or more characters)`, "new-password")}<p class="err" id="pw-e" role="alert" hidden style="margin-top:12px"></p><div class="acts"><button class="btn main">Save</button></div></form>`);
+  async function changePassword() {
+    const pass = $("#new-pw").value, btn = $("#pw-form .btn.main"), fail = (m) => { $("#pw-e").textContent = m; $("#pw-e").hidden = false; btn.disabled = false; $("#new-pw").focus(); };
+    if (pass.length < PW_MIN) return fail(`Make your password ${PW_MIN} or more characters`);
+    btn.disabled = true; try { await Hub.setPassword(pass); } catch (e) { return fail(authError(e)); }
+    offerToSave(S.profile.email, pass, S.profile.full_name); closeSheet(); toast("Password changed");
   }
   async function startLive() {
     mode = "loading"; render();
     try {
       const row = await Hub.profile();
-      if (!row || !row.is_active) { Hub.forget(); mode = "gate"; gate.notice = row ? "Your account is paused. Contact the committee to get back in." : "We couldn't find your profile. Sign in again, or contact the committee."; render(); return; }
+      if (!row || !row.is_active) { Hub.forget(); mode = "gate"; gate.view = "in"; gate.notice = row ? "Your account is paused. Contact the committee to get back in." : "We couldn't find your profile. Contact the committee."; render(); return; }
       useProfile(row); role = LIVE_ROLE[row.role]; mode = "live";
       if (role === "staff") await loadApplications().catch(() => { S.applications = []; appsLive = true; appsError = "Couldn't load applications. Reload to try again."; });
       if (row.role === "applicant") try {
         // A visiting Australian's answers ride along on the new account (or wait on this device) until first sign-in.
         let app = await Hub.application();
         if (!app) {
-          const pending = visit.sent ? visitAnswers(visit) : (await Hub.metadata()).visit;
+          const pending = visit.sent || visit.claim ? visitAnswers(visit) : (await Hub.metadata()).visit;
           if (pending && pending.track) {
-            app = await Hub.submitApplication(pending); const name = visit.sent ? visitName() : row.full_name;
-            useProfile(await Hub.saveProfile({ full_name: name || row.full_name, preferred_name: (name || "").split(" ")[0] || null, state: pending.state, country: "Australia", home_club: pending.league || null, disciplines: pending.disciplines }));
+            const done = await handIn(pending, (visit.sent || visit.claim ? visitName() : "") || row.full_name); app = done.app; useProfile(done.row);
           }
         }
         if (app && app.answers && app.answers.track === "nationals-2027") {
@@ -446,7 +514,7 @@
       } catch (e) { /* Still signed in; the answers stay on this device and are sent on the next visit. */ }
     } catch (e) {
       mode = "gate";
-      if (e.status && e.status < 500) { Hub.forget(); gate.notice = "Your sign-in has expired. Enter your email for a new one."; } else gate.notice = "We couldn't reach the hub. Check your connection and reload.";
+      if (e.status && e.status < 500) { Hub.forget(); gate.notice = "Your sign-in has expired. Sign in again."; } else gate.notice = "We couldn't reach the hub. Check your connection and reload.";
     }
     if (route() === "visit") history.replaceState(null, "", location.pathname + location.search + "#/home");
     render();
@@ -503,12 +571,14 @@
       document.body.classList.remove("focus"); view.className = "";
       if (mode === "loading") { view.innerHTML = `<div class="loading" role="status"><span class="sr">Signing you in</span><i></i><i></i><i></i></div>`; shown = ""; return; }
       if (visiting) {
-        const keep = $("#globe"), first = !keep; view.innerHTML = viewVisit();
+        const keep = $("#globe"), first = !keep, pw = $("#fly-pw") ? $("#fly-pw").value : ""; view.innerHTML = viewVisit(); if (pw && $("#fly-pw")) $("#fly-pw").value = pw;
         if (keep) $("#globe").replaceWith(keep); else { const c = $("#globe"); globe = window.HubGlobe(c); c.addEventListener("click", (e) => { const b = c.getBoundingClientRect(), id = globe.hit(e.clientX - b.left, e.clientY - b.top); if (id) pickState(id); }); flown = null; }
         const at = visit.sent ? "sent" : visit.step + visit.state; if (at !== flown) { flyTo(first); flown = at; } else if (globe.ontick) flyTo(true);
         shown = "visit"; return;
       }
-      const typed = $("#si") ? $("#si").value : ""; view.innerHTML = viewGate(); if ($("#si")) $("#si").value = typed; shown = "gate"; return;
+      const typed = ["g-name", "g-pw"].map((id) => [id, $("#" + id)]).filter((x) => x[1]).map((x) => [x[0], x[1].value]); view.innerHTML = viewGate();
+      if (shown === "gate" + gate.view) typed.forEach(([id, v]) => { if ($("#" + id)) $("#" + id).value = v; }); // a redraw never loses what's typed
+      shown = "gate" + gate.view; return;
     }
     const r = route(), page = PAGES[r] && PAGES[r][role], key = role + location.hash;
     shell(r); if (r !== "training" || !parts()[1]) play = null;
@@ -543,12 +613,14 @@
     if ((b = on("[data-state]"))) return pickState(b.dataset.state);
     if ((b = on("[data-one]"))) { const f = b.dataset.one; visit[f] = b.dataset.val; visitError = ""; visitDir = false; saveVisit(); render(); ($('[data-v="heardOther"]') || $(`[data-one="${f}"][aria-checked="true"]`)).focus(); return; }
     if ((b = on("[data-many]"))) { const d = b.dataset.many; visit.disciplines = visit.disciplines.includes(d) ? visit.disciplines.filter((x) => x !== d) : ["field", "boundary", "goal"].filter((x) => x === d || visit.disciplines.includes(x)); visitError = ""; visitDir = false; saveVisit(); render(); $(`[data-many="${d}"]`).focus(); return; }
-    if ((b = on("[data-fly]"))) { const a = b.dataset.fly; if (a === "next") flyNext(1); else if (a === "back") flyNext(-1); else if (a === "resend") sendVisit(); else { visit.sent = false; visit.step = 0; visitDir = true; saveVisit(); render(); } return; }
+    if ((b = on("[data-fly]"))) { const a = b.dataset.fly; if (a === "next") flyNext(1); else if (a === "back") flyNext(-1); else if (a === "resend") resendVisit(); else if (a === "enter") startLive(); else if (a === "signin") { openGate("in", { email: visit.email }); go("#/home"); } return; }
     // sign in and out
     if (on("[data-preview]")) { mode = "preview"; go("#/home"); return; }
-    if (on("[data-signin]") || on("[data-signout]")) { const live = mode === "live"; mode = "gate"; me = null; Object.assign(gate, { sent: "", error: "", notice: live ? "You're signed out." : "" }); if (live) Hub.signOut(); render(); scrollTo(0, 0); return; }
-    if (on("[data-resend]")) return sendLink(gate.sent);
-    if (on("[data-other]")) { gate.sent = ""; gate.error = ""; render(); $("#si").focus(); return; }
+    if (on("[data-signin]") || on("[data-signout]")) { const live = mode === "live"; mode = "gate"; me = null; Object.assign(gate, { view: "in", mail: "", error: "", notice: live ? "You're signed out." : "" }); if (live) { Hub.signOut(); history.replaceState(null, "", location.pathname + location.search + "#/home"); } render(); scrollTo(0, 0); return; }
+    if (on("[data-resend]")) return resendMail();
+    if ((b = on("[data-gate]"))) { if ($("#g-email")) gate.email = $("#g-email").value.trim(); openGate(b.dataset.gate); const f = $("#gate-form input"); if (f) f.focus({ preventScroll: true }); return; }
+    if ((b = on("[data-peek]"))) { const i = $("#" + b.dataset.peek), show = i.type === "password"; i.type = show ? "text" : "password"; b.textContent = show ? "Hide" : "Show"; b.setAttribute("aria-label", show ? "Hide password" : "Show password"); return; }
+    if (on("[data-password]")) return passwordSheet();
     // everyday
     if (on("[data-reel]")) return openReel();
     if ((b = on("[data-check]"))) {
@@ -601,8 +673,8 @@
   document.addEventListener("submit", (e) => {
     e.preventDefault(); const id = e.target.id;
     if (id === "fly-form") return flyNext(1);
-    if (id === "code-form") { const c = $("#code").value.replace(/\D/g, ""), fail = (m) => { if (route() === "visit") { visitError = m; visitDir = false; } else gate.error = m; render(); }; if (c.length < 6) return fail("Enter the code from the email"); Hub.verifyCode(visit.sent && route() === "visit" ? visit.email : gate.sent, c).then(startLive, () => fail("That code didn't work. Check it, or send a new one.")); return; }
-    if (id === "signin") { const v = $("#si").value.trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { gate.error = "Enter your email address"; render(); $("#si").focus(); return; } sendLink(v); }
+    if (id === "gate-form") return gateSubmit();
+    if (id === "pw-form") return changePassword();
   });
   addEventListener("hashchange", () => { deciding = null; decideError = ""; if (dlg.open) closeSheet(); docSel.clear(); memSel.clear(); render(); scrollTo(0, 0); if (appsLive && mode === "live" && route() === "applications" && !parts()[1]) refreshApplications(); });
   let rz = 0; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (globe && $("#globe")) flyTo(true); const g = ($("#trip-globe") || {})._g; if (g) g.repaint(); }, 80); });
@@ -613,6 +685,6 @@
   const pv = new URLSearchParams(location.search).get("preview"); if (pv === "nogames" || pv === "offseason") S.appointments = []; if (pv === "offseason") S.events = [];
   applyTheme();
   const back = Hub.takeRedirect(location.hash); if (back) history.replaceState(null, "", location.pathname + "#/home");
-  if (back === "error") gate.notice = "That link has expired or was already used. Enter your email for a new one.";
-  if (Hub.signedIn) startLive(); else render();
+  if (back === "error") gate.notice = "That link has expired or was already used. Sign in, or reset your password.";
+  if (back === "reset") { gate.view = "new"; render(); } else if (Hub.signedIn) startLive(); else render();
 })();

@@ -1,5 +1,5 @@
 /* USAFL Umpires hub — the small part of Supabase the hub needs, with no library.
-   Sign-in is by emailed link (no passwords). The key below is the project's publishable key:
+   Sign-in is by email and password; the only emailed link is for a forgotten password. The key below is the project's publishable key:
    it is meant to be public, and row-level security decides what each signed-in person can read. */
 window.Hub = (function () {
   "use strict";
@@ -19,7 +19,7 @@ window.Hub = (function () {
     const res = await fetch(URL + path, Object.assign({}, opts, { headers }));
     const text = await res.text();
     let body = null; try { body = text ? JSON.parse(text) : null; } catch (e) {}
-    if (!res.ok) { const err = new Error((body && (body.msg || body.message || body.error_description)) || "Request failed"); err.status = res.status; throw err; }
+    if (!res.ok) { const err = new Error((body && (body.msg || body.message || body.error_description)) || "Request failed"); err.status = res.status; err.code = (body && (body.error_code || body.code)) || ""; throw err; }
     return body;
   }
 
@@ -38,12 +38,20 @@ window.Hub = (function () {
 
   return {
     get signedIn() { return !!(session && session.user_id); },
-    // Emails a sign-in link. A new address gets an account (and a profile row, role "applicant").
-    // `data` is kept on a NEW account (user_metadata), so answers given before sign-up survive
-    // even when the link is opened on a different device.
-    sendLink(email, backTo, data) {
-      return call("/auth/v1/otp?redirect_to=" + encodeURIComponent(backTo), { method: "POST", body: JSON.stringify({ email, create_user: true, data: data || {} }) });
+    async signIn(email, password) { keep(await call("/auth/v1/token?grant_type=password", { method: "POST", body: JSON.stringify({ email, password }) })); },
+    // Makes an account (and a profile row, role "applicant"). Returns "in", or "confirm" when the project's
+    // "Confirm email" setting is on and the address has to be confirmed first. `data` is kept on the account
+    // (user_metadata), so answers given before sign-up survive even if they confirm on another device.
+    async signUp(email, password, backTo, data) {
+      const r = await call("/auth/v1/signup?redirect_to=" + encodeURIComponent(backTo), { method: "POST", body: JSON.stringify({ email, password, data: data || {} }) });
+      if (r.access_token) { keep(r); return "in"; }
+      // With confirmation on, Supabase answers an existing address with a blank user instead of an error.
+      const u = r.user || r; if (u.identities && !u.identities.length) { const e = new Error("Already registered"); e.status = 422; e.code = "user_already_exists"; throw e; }
+      return "confirm";
     },
+    resendConfirm(email, backTo) { return call("/auth/v1/resend?redirect_to=" + encodeURIComponent(backTo), { method: "POST", body: JSON.stringify({ type: "signup", email }) }); },
+    sendReset(email, backTo) { return call("/auth/v1/recover?redirect_to=" + encodeURIComponent(backTo), { method: "POST", body: JSON.stringify({ email }) }); },
+    setPassword(password) { return call("/auth/v1/user", { method: "PUT", body: JSON.stringify({ password }) }, true); },
     async metadata() { return (await call("/auth/v1/user", {}, true)).user_metadata || {}; },
     async application() {
       const rows = await call("/rest/v1/applications?select=*&user_id=eq." + session.user_id, {}, true);
@@ -61,12 +69,10 @@ window.Hub = (function () {
       const rows = await call("/rest/v1/applications", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ user_id: session.user_id, status: "submitted", answers }) }, true);
       return rows[0];
     },
-    // The app can't catch an emailed link, so there people type the six-digit code from the same email.
-    async verifyCode(email, code) { keep(await call("/auth/v1/verify", { method: "POST", body: JSON.stringify({ type: "email", email, token: code }) })); },
-    // The emailed link comes back as #access_token=…&refresh_token=… (or #error=…). Returns "in", "error" or null.
+    // The emailed link comes back as #access_token=…&refresh_token=… (or #error=…). Returns "in", "reset", "error" or null.
     takeRedirect(hash) {
       const p = new URLSearchParams(hash.replace(/^#/, ""));
-      if (p.get("access_token") && p.get("refresh_token")) { keep({ access_token: p.get("access_token"), refresh_token: p.get("refresh_token"), expires_in: p.get("expires_in") }); return "in"; }
+      if (p.get("access_token") && p.get("refresh_token")) { keep({ access_token: p.get("access_token"), refresh_token: p.get("refresh_token"), expires_in: p.get("expires_in") }); return p.get("type") === "recovery" ? "reset" : "in"; }
       if (p.get("error") || p.get("error_code")) return "error";
       return null;
     },
