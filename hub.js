@@ -447,7 +447,7 @@
   function openGate(view, more) { mode = "gate"; Object.assign(gate, { view, mail: "", error: "", notice: "", busy: false }, more); render(); }
   function viewGate() {
     const g = gate, err = g.error ? `<p class="err" id="g-e" role="alert">${esc(g.error)}</p>` : "", email = `<label class="field"><span>Email</span><input type="email" id="g-email" name="email" autocomplete="username" inputmode="email" value="${esc(g.email)}" /></label>`;
-    const form = (inner, label, busy) => `<form id="gate-form" novalidate>${inner}${err}<button class="btn main" ${g.busy ? "disabled" : ""}>${g.busy ? busy : label}</button></form>`, to = (view, label) => `<button class="btn" data-gate="${view}">${label}</button>`;
+    const form = (inner, label, busy) => `<form id="gate-form" novalidate>${inner}${err}<button class="btn ink" ${g.busy ? "disabled" : ""}>${g.busy ? busy : label}</button></form>`, to = (view, label) => `<button class="btn" data-gate="${view}">${label}</button>`;
     const V = {
       in: () => `<h1>Sign in</h1>${g.notice ? `<p class="tell" role="status">${esc(g.notice)}</p>` : ""}${form(email + pwField("g-pw", "Password", "current-password"), "Sign in", "Signing in")}<div class="alt">${to("join", "Create an account")}${to("forgot", "Forgot password")}</div><a class="invite" href="#/visit">${icon("plane")}<span>Coming from Australia for Nationals 2027?</span>${icon("arrow-right")}</a>`,
       join: () => `<h1>Create your account</h1>${form(`<label class="field"><span>Full name</span><input id="g-name" name="name" autocomplete="name" /></label>` + email + pwField("g-pw", `Password (${PW_MIN} or more characters)`, "new-password"), "Create account", "Creating")}<div class="alt">${to("in", "I have an account")}</div>`,
@@ -455,7 +455,8 @@
       mail: () => `<h1>Check your email</h1><p>Open the link we sent to <b style="color:var(--ink)">${esc(g.email)}</b> ${g.mail === "reset" ? "to choose a new password" : "on any device, then sign in"}</p>${err}<div class="alt">${to("in", "Back to sign in")}<button class="btn" data-resend ${g.busy ? "disabled" : ""}>${g.busy ? "Sending" : "Send it again"}</button></div>`,
       new: () => `<h1>Choose a new password</h1>${form(pwField("g-pw", `Password (${PW_MIN} or more characters)`, "new-password"), "Save and sign in", "Saving")}`,
     };
-    return `<div class="gate"><section class="side"><div class="mark"><img src="icons/icon-192.png" alt="" />USAFL Umpires Hub</div><div class="mid">${V[g.view]()}</div><div class="foot"><button data-preview>Look around with sample data</button><a href="${NATIVE ? "https://usaflumpires.com/nationals/" : "nationals/"}">Nationals 2026</a></div></section><section class="pic"><img src="img/goal.webp" alt="A Goal Umpire in green at the posts" /></section></div>`;
+    return `<div class="gate ${shown.startsWith("gate") ? "" : "in"}"><div class="scene" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polygon class="far" points="62,0 100,0 100,100 24,100"/><polygon class="blade" points="59,0 62,0 24,100 7,100"/><polygon class="chip" points="100,30 93,45 100,62"/></svg><div class="ump"><img class="ball" src="img/ball.webp" alt="" /><img src="img/umpire.webp" alt="" /></div></div>
+      <header><div class="mark"><img src="icons/icon-192.png" alt="" />USAFL Umpires Hub</div><nav aria-label="More"><button data-preview>Look around with sample data</button><a href="${NATIVE ? "https://usaflumpires.com/nationals/" : "nationals/"}">Nationals 2026</a></nav></header><section class="mid">${V[g.view]()}</section></div>`;
   }
   async function gateSubmit() {
     const g = gate, val = (id) => ($(id) || { value: "" }).value, pass = val("#g-pw"), name = val("#g-name").trim(); if ($("#g-email")) g.email = val("#g-email").trim();
