@@ -646,7 +646,7 @@
     if (on("[data-preview]")) { mode = "preview"; go("#/home"); return; }
     if (on("[data-signin]") || on("[data-signout]")) { const live = mode === "live"; mode = "gate"; me = null; Object.assign(gate, { view: "in", mail: "", error: "", notice: live ? "You're signed out." : "" }); if (live) { Hub.signOut(); history.replaceState(null, "", location.pathname + location.search + "#/home"); } render(); scrollTo(0, 0); return; }
     if (on("[data-resend]")) return resendMail();
-    if (on("[data-google]")) { sessionStorage.setItem("usafl.hub.viaGoogle", "1"); location.href = Hub.googleUrl(BACK); return; }
+    if (on("[data-google]")) { sessionStorage.setItem("usafl.hub.viaGoogle", "1"); Hub.googleUrl(location.origin + "/").then((u) => { location.href = u; }, () => toast("Google sign-in isn't available in this browser. Use your password.")); return; }
     if ((b = on("[data-gate]"))) { if ($("#g-email")) gate.email = $("#g-email").value.trim(); openGate(b.dataset.gate); const f = $("#gate-form input"); if (f) f.focus({ preventScroll: true }); return; }
     if ((b = on("[data-peek]"))) { const i = $("#" + b.dataset.peek), show = i.type === "password"; i.type = show ? "text" : "password"; b.textContent = show ? "Hide" : "Show"; b.setAttribute("aria-label", show ? "Hide password" : "Show password"); return; }
     if (on("[data-password]")) return passwordSheet();
@@ -713,9 +713,12 @@
   // ?preview=nogames and ?preview=offseason show the empty states (sample data only).
   const pv = new URLSearchParams(location.search).get("preview"); if (pv === "nogames" || pv === "offseason") S.appointments = []; if (pv === "offseason") S.events = [];
   applyTheme();
+  const google = Hub.takeGoogle(location.hash); if (google) history.replaceState(null, "", location.pathname + "#/home");
   const back = Hub.takeRedirect(/[?&]error=/.test(location.search) ? location.search.slice(1) : location.hash); if (back) history.replaceState(null, "", location.pathname + "#/home");
   const viaGoogle = sessionStorage.getItem("usafl.hub.viaGoogle"); sessionStorage.removeItem("usafl.hub.viaGoogle");
-  if (back === "error") gate.notice = viaGoogle ? "Google sign-in didn't finish. Try again, or use your password." : "That link has expired or was already used. Sign in, or reset your password.";
-  if (back === "reset") { gate.view = "new"; render(); } else if (Hub.signedIn) startLive(); else render();
-  if (!Hub.signedIn) checkGoogle();
+  const noGoogle = "Google sign-in didn't finish. Try again, or use your password.";
+  if (back === "error") gate.notice = viaGoogle ? noGoogle : "That link has expired or was already used. Sign in, or reset your password.";
+  if (google) { mode = "loading"; render(); google.then(startLive, () => { mode = "gate"; gate.view = "in"; gate.notice = noGoogle; render(); checkGoogle(); }); }
+  else if (back === "reset") { gate.view = "new"; render(); } else if (Hub.signedIn) startLive(); else render();
+  if (!Hub.signedIn && !google) checkGoogle();
 })();

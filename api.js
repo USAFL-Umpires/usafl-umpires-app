@@ -6,6 +6,9 @@ window.Hub = (function () {
   const URL = "https://lsdmvfsxvvohmfnanvcn.supabase.co";
   const KEY = "sb_publishable_XUtCxEy5YmdO2Ssc_WUF6A_mf0TqZUp";
   const STORE = "usafl.hub.session";
+  // The Google sign-in client. Its ID is public (it is in every Google sign-in address); the secret lives only in Supabase.
+  const GOOGLE = "372682596545-4drangc59b564njlkgh4rvor9ghm9pju.apps.googleusercontent.com", TRY = "usafl.hub.googleTry";
+  const random = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
 
   let session = null;
   try { session = JSON.parse(localStorage.getItem(STORE)); } catch (e) {}
@@ -49,9 +52,24 @@ window.Hub = (function () {
       const u = r.user || r; if (u.identities && !u.identities.length) { const e = new Error("Already registered"); e.status = 422; e.code = "user_already_exists"; throw e; }
       return "confirm";
     },
-    // Google: the browser leaves for Google and comes back to backTo with the session in the address, which takeRedirect reads.
+    // Google: the browser goes straight to Google and back to backTo, so Google shows our address and not Supabase's.
+    // backTo has to be listed, exactly, under "Authorised redirect URIs" on the Google client. It comes back with a signed
+    // token in the address, which takeGoogle swaps with Supabase for a session. The state and nonce tie it to this attempt.
     async googleOn() { return !!((await call("/auth/v1/settings")).external || {}).google; },
-    googleUrl(backTo) { return URL + "/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=" + encodeURIComponent(backTo); },
+    async googleUrl(backTo) {
+      const go = { state: random(), nonce: random() };
+      const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(go.nonce)));
+      sessionStorage.setItem(TRY, JSON.stringify(go));
+      return "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({ client_id: GOOGLE, redirect_uri: backTo, response_type: "id_token", scope: "openid email profile", prompt: "select_account", state: go.state, nonce: Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") });
+    },
+    // Returns null when the address is not a return from Google, otherwise a promise that settles once signed in (or not).
+    takeGoogle(hash) {
+      const p = new URLSearchParams(hash.replace(/^#/, "")), id_token = p.get("id_token"); if (!id_token) return null;
+      let go = null; try { go = JSON.parse(sessionStorage.getItem(TRY)); } catch (e) {}
+      sessionStorage.removeItem(TRY);
+      if (!go || go.state !== p.get("state")) return Promise.reject(new Error("Not a sign-in started here"));
+      return call("/auth/v1/token?grant_type=id_token", { method: "POST", body: JSON.stringify({ provider: "google", id_token, nonce: go.nonce }) }).then(keep);
+    },
     resendConfirm(email, backTo) { return call("/auth/v1/resend?redirect_to=" + encodeURIComponent(backTo), { method: "POST", body: JSON.stringify({ type: "signup", email }) }); },
     sendReset(email, backTo) { return call("/auth/v1/recover?redirect_to=" + encodeURIComponent(backTo), { method: "POST", body: JSON.stringify({ email }) }); },
     setPassword(password) { return call("/auth/v1/user", { method: "PUT", body: JSON.stringify({ password }) }, true); },
