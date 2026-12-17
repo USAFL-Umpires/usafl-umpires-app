@@ -26,18 +26,22 @@
   <meta property="og:image" content="https://usaflumpires.com/icons/icon-512.png" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-  <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/open-sauce-one-400.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/open-sauce-one-500.woff2" as="font" type="font/woff2" crossorigin />
   <style>
-    @font-face { font-family: "Instrument Sans"; src: url("fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+    @font-face { font-family: "Open Sauce One"; font-weight: 400; font-display: swap; src: url("fonts/open-sauce-one-400.woff2") format("woff2"); }
+    @font-face { font-family: "Open Sauce One"; font-weight: 500; font-display: swap; src: url("fonts/open-sauce-one-500.woff2") format("woff2"); }
+    @font-face { font-family: "Open Sauce One"; font-weight: 600; font-display: swap; src: url("fonts/open-sauce-one-600.woff2") format("woff2"); }
+    @font-face { font-family: "Open Sauce One"; font-weight: 700; font-display: swap; src: url("fonts/open-sauce-one-700.woff2") format("woff2"); }
     :root { --page: #eae9e4; --ink: #1a0c05; color-scheme: light; }
     @media (prefers-color-scheme: dark) { :root { --page: #0e0e0d; color-scheme: dark; } }
     * { box-sizing: border-box; margin: 0; }
-    body { min-height: 100dvh; display: grid; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: var(--page); color: var(--ink); font: 500 17px/1.4 "Instrument Sans", -apple-system, BlinkMacSystemFont, sans-serif; -webkit-font-smoothing: antialiased; }
+    body { min-height: 100dvh; display: grid; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: var(--page); color: var(--ink); font: 500 17px/1.4 "Open Sauce One", -apple-system, BlinkMacSystemFont, sans-serif; -webkit-font-smoothing: antialiased; }
     .panel { position: relative; overflow: hidden; display: grid; grid-template-rows: 1fr auto; justify-items: center; border-radius: 28px; padding: 48px 24px 12px; background: #f15822; text-align: center; }
     canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.17; }
     main { position: relative; align-self: center; width: 100%; max-width: 680px; }
     main img { display: block; width: min(72%, 340px); height: auto; margin: 0 auto 48px; }
-    h1 { font-size: clamp(26px, 8.2vw, 68px); font-weight: 500; line-height: 1.03; letter-spacing: -0.035em; }
+    h1 { font-size: clamp(22px, 7.6vw, 68px); font-weight: 500; line-height: 1.03; letter-spacing: -0.035em; }
     nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 40px; }
     nav a { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 54px; padding: 0 26px; border-radius: 27px; background: #171814; color: #fff; text-decoration: none; transition: background-color 0.15s, scale 0.15s; }
     nav a:hover { background: #33342e; } nav a:active { scale: 0.97; }
