@@ -55,7 +55,11 @@
   // ---------- small parts ----------
   const title = (t, side = "") => `<div class="title"><h1>${esc(t)}</h1>${side}</div>`;
   const seg = (key, opts) => `<div class="seg" role="group" aria-label="Show">${opts.map((o) => `<button data-ui="${key}=${o[0]}" aria-pressed="${o[0] === ui[key]}">${o[1]}${o[2] != null ? `<span class="n">${o[2]}</span>` : ""}</button>`).join("")}</div>`;
-  const posts = (n, label) => `<div class="posts" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}>${[0, 1, 2, 3].map((i) => `<i class="${i === n ? "now" : i < n ? "on" : ""}"></i>`).join("")}</div>`;
+  // Club badge on a white disc, so every logo reads on any colour. Unknown clubs get initials.
+  const club = (n) => `<span class="club">${S.CLUBS[n] ? `<img src="img/clubs/${S.CLUBS[n]}.webp" alt="" />` : esc(initials(n))}</span>`;
+  const clubs = (a) => (a.home ? `<span class="clubs" aria-hidden="true">${club(a.home)}${club(a.away)}</span>` : "");
+  // Dots that grow towards the corner of the orange card: the same dots the globe is drawn with.
+  const grain = (() => { let c = ""; for (let y = 0; y < 18; y++) for (let x = 0; x < 18; x++) { const k = 1 - Math.hypot(17 - x, 17 - y) / 17; if (k > 0.06) c += `<circle cx="${x * 18 + 9}" cy="${y * 18 + 9}" r="${(k * 7.4).toFixed(1)}"/>`; } return `<svg class="grain" viewBox="0 0 324 324" aria-hidden="true">${c}</svg>`; })();
   const line = (f, label) => `<div class="line" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(f * 100)}" aria-label="${esc(label)}"><i style="transform:scaleX(${f})"></i></div>`;
   const face = (n, cls = "soft") => `<span class="face ${cls}" aria-hidden="true">${esc(initials(n))}</span>`;
   const dateBlock = (d) => `<span class="date"><b>${d.getDate()}</b><span>${fmt(d, { month: "short" })}</span></span>`;
@@ -79,6 +83,7 @@
     const n = list.length, gap = n > 1 ? 14 : 0, span = (180 - gap * (n - 1)) / n, pt = (a) => { const r = ((180 - a) * Math.PI) / 180; return `${(100 + 90 * Math.cos(r)).toFixed(1)} ${(100 - 90 * Math.sin(r)).toFixed(1)}`; };
     return `<div class="arc"><svg viewBox="0 0 200 108" aria-hidden="true">${list.map((k, i) => { const a = i * (span + gap); return `<path class="${k}" d="M${pt(a)} A90 90 0 0 1 ${pt(a + span)}" />`; }).join("")}</svg>${mid}</div>`;
   }
+  const steps = (lv) => `<div class="dots" role="img" aria-label="Level ${lv + 1} of 4">${LADDER.map((_, i) => `<i class="${i === lv ? "now" : i < lv ? "on" : ""}"></i>`).join("")}</div>`;
   const trainTile = (cls) => { const m = nextMod(); return `<a class="tile ${cls}" href="${m ? "#/training/" + m.id : "#/training"}">${top("Training", go45())}<div class="push">${m ? `<h2>${esc(m.title)}</h2><p style="margin:6px 0 20px">${m.assigned && role === "umpire" ? `Due ${dm(m.assigned)}` : m.min + " min"}</p>${dots(m.cards.map((_, i) => i < modState(m).at))}` : "<h2>All done</h2>"}</div></a>`; };
 
   function homeUmpire() {
@@ -86,22 +91,22 @@
     const best = S.accreditations.slice().sort((x, y) => y.level - x.level)[0], due = S.compliance.find((c) => c.status === "missing"), ok = S.compliance.filter((c) => c.status === "approved").length;
     const months = S.byMonth, hi = Math.max(...months), busy = months.indexOf(hi), name = (i) => fmt(new Date(2026, i, 1), { month: "short" });
     const big = `<div class="big"><b>${n}</b><span>${n === 1 ? "day" : "days"}</span></div>`;
-    const hero = a ? `${top("Next game", `<span class="faces" title="${esc(a.with.join(", "))}">${a.with.map((w) => face(w)).join("")}</span>`)}<h1>${esc(game(a))}</h1><p class="when">${fmt(a.starts_at, { weekday: "short" })} ${dm(a.starts_at)}, ${time(a.starts_at)}<br />${cap(a.position)} Umpire, ${esc(a.venue)}</p>${big}<div class="acts"><button class="btn ink" data-game="${a.id}">Game details</button><a class="btn" href="${ics(a)}" download="usafl-game.ics">${icon("calendar-plus", "sm")} Calendar</a></div>`
+    const hero = a ? `${top("Next game")}<div class="versus">${clubs(a)}${big}</div><h1 class="push">${esc(game(a))}</h1><p class="when">${fmt(a.starts_at, { weekday: "short" })} ${dm(a.starts_at)}, ${time(a.starts_at)}<br />${cap(a.position)} Umpire, ${esc(a.venue)}</p><div class="acts"><a class="btn ink" href="#/games/${a.id}" data-ui="games=upcoming">Game details</a><a class="btn" href="${ics(a)}" download="usafl-game.ics">${icon("calendar-plus", "sm")} Calendar</a></div>`
       : ev ? `${top("Next tournament")}<h1>${esc(ev.name)}</h1><p class="when">${dm(ev.starts_on)}, ${esc(ev.location)}</p>${big}<div class="acts"><a class="btn ink" href="#/games" data-ui="games=season">See the season</a></div>`
       : `${top("Next game")}<h1>Off-season</h1><p class="when">Nothing on the calendar yet</p><div class="acts push"><a class="btn ink" href="#/training">Go to training</a></div>`;
-    const soon = S.appointments.slice(1).map((g) => [g.starts_at, game(g), "upcoming"]).concat(S.events.filter((e) => e.published && !S.appointments.some((g) => g.event === e.name) && (a || e !== ev)).map((e) => [e.starts_on, e.name, "season"])).sort((x, y) => x[0] - y[0]).slice(0, 3);
-    return `<div class="bento"><section class="tile hot match s5 tall">${posts(-1)}${hero}</section>
+    const soon = S.appointments.slice(1).map((g) => [g.starts_at, game(g), "upcoming", g]).concat(S.events.filter((e) => e.published && !S.appointments.some((g) => g.event === e.name) && (a || e !== ev)).map((e) => [e.starts_on, e.name, "season"])).sort((x, y) => x[0] - y[0]).slice(0, 3);
+    return `<div class="bento"><section class="tile hot match s5 tall">${grain}${hero}</section>
       <a class="tile s7" href="#/games" data-ui="games=played">${top("Games this year", go45())}<div class="side-by">${fig(S.gamesThisYear)}<div class="chart" role="img" aria-label="${esc(`Busiest month ${name(busy)}, ${hi} games`)}">${months.map((v, i) => `<div class="${i === busy ? "on" : ""}" style="--b:${v ? Math.round((v / hi) * 92) + 12 : 8}px"><em>${v}</em><i></i>${name(i)[0]}</div>`).join("")}</div></div></a>
       <a class="tile sand s4 half" href="#/accreditation">${top("Requirements", go45())}${arc(S.compliance.map((c) => (c.status === "approved" ? "on" : c.status === "missing" ? "miss" : "")).sort().reverse(), fig(`${ok}/${S.compliance.length}`))}${due ? `<p style="margin-top:16px;text-align:center;font-weight:500">${esc(due.name)} due ${dm(due.due)}</p>` : ""}</a>
-      <a class="tile s3 half" href="#/accreditation">${top(`${cap(best.discipline)} Umpire`, go45())}<div style="margin:auto 0 20px">${posts(best.level, `Step ${best.level + 1} of 4`)}</div><h2>${esc(LADDER[best.level])}</h2></a>
+      <a class="tile s3 half" href="#/accreditation">${top(`${cap(best.discipline)} Umpire`, go45())}<div class="push"><h2 style="margin-bottom:20px">${esc(LADDER[best.level])}</h2>${steps(best.level)}</div></a>
       ${trainTile("s5")}
-      <section class="tile s4">${top("Coming up")}<div class="lines push">${soon.map((x) => `<a href="#/games" data-ui="games=${x[2]}">${esc(x[1])}<span>${dm(x[0])}</span></a>`).join("") || `<p class="empty">Nothing else yet</p>`}</div></section>
+      <section class="tile s4">${top("Coming up")}<div class="lines push">${soon.map((x) => `<a href="#/games" data-ui="games=${x[2]}"><span class="who">${x[3] ? clubs(x[3]) : ""}<span class="cut">${esc(x[1])}</span></span><span>${dm(x[0])}</span></a>`).join("") || `<p class="empty">Nothing else yet</p>`}</div></section>
       ${reelTile("s3")}</div>`;
   }
   const track = (list, at) => `<ol class="track">${list.map((t, i) => `<li class="${i < at ? "done" : i === at ? "now" : ""}"${i === at ? ' aria-current="step"' : ""}>${t}</li>`).join("")}</ol>`;
   function homeApplicant() {
     const A = S.application, gone = A.status === "withdrawn", next = S.onboarding.find((o) => !o.done), n = S.onboarding.filter((o) => o.done).length;
-    return `<div class="bento"><section class="tile hot match s5 tall">${posts(-1)}${top("Your application")}<h1>${gone ? "Withdrawn" : A.status === "approved" ? "You're in" : "With the committee"}</h1>${gone ? "" : `<p class="when">Sent ${ago(A.submitted_days).toLowerCase()}</p>`}<div class="push" style="position:relative;z-index:1">${gone ? "" : track(["Sent", "In review", "Decision"], ["submitted", "under_review", "approved"].indexOf(A.status))}<div class="acts"><a class="btn ink" href="#/application">${gone ? "Send it again" : "See your answers"}</a></div></div></section>
+    return `<div class="bento"><section class="tile hot match s5 tall">${grain}${top("Your application")}<h1>${gone ? "Withdrawn" : A.status === "approved" ? "You're in" : "With the committee"}</h1>${gone ? "" : `<p class="when">Sent ${ago(A.submitted_days).toLowerCase()}</p>`}<div class="push" style="position:relative;z-index:1">${gone ? "" : track(["Sent", "In review", "Decision"], ["submitted", "under_review", "approved"].indexOf(A.status))}<div class="acts"><a class="btn ink" href="#/application">${gone ? "Send it again" : "See your answers"}</a></div></div></section>
       <a class="tile s7" href="#/steps">${top("First steps", go45())}<div class="push"><h2 style="margin-bottom:20px">${next ? esc(next.title) : "All done"}</h2>${dots(S.onboarding.map((o) => o.done))}<p class="num" style="margin-top:12px">${n} of ${S.onboarding.length}</p></div></a>
       ${trainTile("sand s4")}${reelTile("s3 fill")}</div>`;
   }
@@ -117,7 +122,7 @@
   function homeStaff() {
     const q = S.queue, d = S.docsWaiting, n = q.length + d.length, all = TRAINING.filter((m) => m.stats[0]), sum = (k) => all.reduce((t, m) => t + m.stats[k], 0), look = S.members.filter((m) => memIssues(m).length), R = S.roster;
     const list = q.slice().sort((a, b) => b.days - a.days).slice(0, 3), worst = Math.max(...d.map((x) => x.days), 0);
-    return `<div class="bento"><section class="tile hot match s5 tall">${posts(-1)}${top("Committee")}<h1>${n ? "Waiting on you" : "All caught up"}</h1>${n ? `<p class="when">${plural(q.length, "application")}, ${plural(d.length, "document")}</p>` : ""}<div class="big"><b>${n}</b></div><div class="acts">${q.length ? `<a class="btn ink" href="#/applications/${list[0].id}">Review ${esc(list[0].name.split(" ")[0])}</a>` : ""}${d.length ? `<a class="btn" href="#/documents">Check documents</a>` : ""}</div></section>
+    return `<div class="bento"><section class="tile hot match s5 tall">${grain}${top("Committee")}<h1>${n ? "Waiting on you" : "All caught up"}</h1>${n ? `<p class="when">${plural(q.length, "application")}, ${plural(d.length, "document")}</p>` : ""}<div class="big"><b>${n}</b></div><div class="acts">${q.length ? `<a class="btn ink" href="#/applications/${list[0].id}">Review ${esc(list[0].name.split(" ")[0])}</a>` : ""}${d.length ? `<a class="btn" href="#/documents">Check documents</a>` : ""}</div></section>
       <section class="tile s7">${top("Longest waiting", `<a href="#/applications" aria-label="All applications">${go45()}</a>`)}<div class="lines push">${list.map((a) => `<a href="#/applications/${a.id}"><span class="who">${face(a.name)}${esc(a.name)}</span><span>${ago(a.days)}</span></a>`).join("") || `<p class="empty">No applications waiting</p>`}</div></section>
       <a class="tile sand s4 half" href="#/training">${top("Training", go45())}${arc(all.map((m) => (m.stats[2] ? "miss" : "on")).sort().reverse(), fig(`${Math.round((sum(1) / sum(0)) * 100)}%`))}<p style="margin-top:16px;text-align:center;font-weight:500">${sum(2)} overdue</p></a>
       <a class="tile s3 half" href="#/documents">${top("Documents", go45())}<div class="push">${fig(d.length)}<p style="margin-top:10px">${d.length ? `Oldest ${ago(worst).toLowerCase()}` : "All checked"}</p></div></a>
@@ -132,19 +137,20 @@
     const t = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//USAFL Umpires//Hub//EN", "BEGIN:VEVENT", `UID:${a.id}-${z(a.starts_at)}@usaflumpires.com`, "DTSTAMP:" + z(new Date()), "DTSTART:" + z(a.starts_at), "DTEND:" + z(new Date(+a.starts_at + 72e5)), `SUMMARY:${cap(a.position)} Umpire: ${game(a)}`, `LOCATION:${a.venue}\\, ${a.place.replace(/,/g, "\\,")}`, "DESCRIPTION:" + a.event, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
     return "data:text/calendar;charset=utf-8," + encodeURIComponent(t);
   }
-  function viewGames() {
-    const row = (a) => `<div>${dateBlock(a.starts_at)}<span class="grow"><b>${esc(game(a))}</b><span class="sub">${esc(a.event)}</span></span><span class="tag">${cap(a.position)}</span></div>`;
+  function viewGames(id) {
+    const when = (a) => `${time(a.starts_at)}, ${esc(a.venue)}`;
+    const open = (a) => `<details class="gig" ${a.id === id ? "open" : ""}><summary>${clubs(a)}<span class="grow"><b>${esc(game(a))}</b><span class="sub">${when(a)}</span></span><span class="tag">${cap(a.position)}</span><span class="turn">${icon("chevron-down")}</span></summary>
+        <div class="more"><dl class="facts"><div><dt>You</dt><dd>${cap(a.position)} Umpire</dd></div><div><dt>With</dt><dd>${esc(a.with.join(", "))}</dd></div><div><dt>Where</dt><dd>${esc(a.venue)}, ${esc(a.place)}</dd></div><div><dt>Event</dt><dd>${esc(a.event)}</dd></div></dl>
+        <div class="acts"><a class="btn main" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.place)}">${icon("navigation", "sm")} Directions</a><a class="btn" href="${ics(a)}" download="usafl-game.ics">${icon("calendar-plus", "sm")} Calendar</a></div></div></details>`;
     const head = title("Games", seg("games", [["upcoming", "Upcoming"], ["played", "Played", S.gamesThisYear], ["season", "Season"]]));
-    if (ui.games === "upcoming" && S.appointments.length) return head + `<div class="bento">${S.appointments.map((a, i) => `<button class="tile s4 gig ${i ? (i === 1 ? "sand" : "") : "hot"}" data-game="${a.id}">${top(`${cap(a.position)} Umpire`, go45())}<div class="fig">${a.starts_at.getDate()}<small>${fmt(a.starts_at, { month: "short" })}</small></div><div class="push"><h2>${esc(game(a))}</h2><p>${fmt(a.starts_at, { weekday: "short" })} ${time(a.starts_at)}, ${esc(a.venue)}</p></div></button>`).join("")}</div>`;
+    if (ui.games === "upcoming" && S.appointments.length) {
+      const days = [...new Set(S.appointments.map((a) => a.starts_at.toDateString()))];
+      return head + days.map((d, i) => { const list = S.appointments.filter((a) => a.starts_at.toDateString() === d); return `<h2 class="sect" ${i ? "" : 'style="margin-top:0"'}>${wday(list[0].starts_at)}, ${dm(list[0].starts_at)}</h2><div class="rows">${list.map(open).join("")}</div>`; }).join("");
+    }
     const body = ui.games === "upcoming" ? `<p class="empty">No games yet. They show here as soon as you're appointed.</p>`
-      : ui.games === "played" ? S.played.map(row).join("")
+      : ui.games === "played" ? S.played.map((a) => `<div>${dateBlock(a.starts_at)}${clubs(a)}<span class="grow"><b>${esc(game(a))}</b><span class="sub">${esc(a.event)}</span></span><span class="tag">${cap(a.position)}</span></div>`).join("")
       : S.events.filter((e) => e.published).map((e) => `<div>${dateBlock(e.starts_on)}<span class="grow"><b>${esc(e.name)}</b><span class="sub">${esc(e.location)}</span></span>${S.appointments.some((a) => a.event === e.name) && role === "umpire" ? `<span class="tag">You're on</span>` : ""}</div>`).join("");
     return head + `<div class="rows">${body}</div>`;
-  }
-  function gameSheet(id) {
-    const a = S.appointments.find((x) => x.id === id); if (!a) return;
-    sheet(`<h2>${esc(game(a))}</h2><dl class="facts"><div><dt>When</dt><dd>${wday(a.starts_at)}, ${dm(a.starts_at)}, ${time(a.starts_at)}</dd></div><div><dt>Where</dt><dd>${esc(a.venue)}, ${esc(a.place)}</dd></div><div><dt>You</dt><dd>${cap(a.position)} Umpire</dd></div><div><dt>With</dt><dd>${esc(a.with.join(", "))}</dd></div><div><dt>Event</dt><dd>${esc(a.event)}</dd></div></dl>
-      <div class="acts"><a class="btn main" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.place)}">${icon("navigation", "sm")} Directions</a><a class="btn" href="${ics(a)}" download="usafl-game.ics">${icon("calendar-plus", "sm")} Calendar</a></div>`);
   }
 
   // ---------- training ----------
@@ -165,7 +171,7 @@
     const c = m.cards[play.at], n = m.cards.length, again = nextMod();
     let body, foot;
     if (play.done) {
-      body = `<div class="finish">${posts(4)}<h1>${play.asked && play.right === play.asked ? "All correct" : "Finished"}</h1><p class="big">${play.asked ? `${play.right} of ${play.asked} right in ${esc(m.title)}` : esc(m.title)}</p><div class="acts">${again ? `<a class="btn main" href="#/training/${again.id}">Next: ${esc(again.title)}</a>` : ""}<a class="btn" href="#/training">Back to training</a></div></div>`; foot = "";
+      body = `<div class="finish">${play.asked ? arc(Array.from({ length: play.asked }, (_, i) => (i < play.right ? "on" : "miss")), fig(`${play.right}/${play.asked}`)) : `<span class="done-mark">${icon("check")}</span>`}<h1>${play.asked && play.right === play.asked ? "All correct" : "Finished"}</h1><p class="big">${esc(m.title)}</p><div class="acts">${again ? `<a class="btn main" href="#/training/${again.id}">Next: ${esc(again.title)}</a>` : ""}<a class="btn" href="#/training">Back to training</a></div></div>`; foot = "";
     } else if (c.q) {
       const ans = play.pick != null;
       body = `<p class="q">${esc(c.q)}</p><div class="opts">${c.o.map((o, i) => `<button class="choice ${ans ? (i === c.a ? "right" : i === play.pick ? "wrong" : "off") : ""}" data-answer="${i}" ${ans ? "disabled" : ""}><span class="grow">${esc(o)}</span><span class="tick">${icon(ans && i === play.pick && i !== c.a ? "x" : "check")}</span></button>`).join("")}</div><div class="why" role="status">${ans ? `<b>${play.pick === c.a ? "Correct" : "Not this time"}</b>${esc(c.why)}` : ""}</div>`;
@@ -188,7 +194,9 @@
 
   // ---------- accreditation ----------
   function viewAccreditation() {
-    return title("Accreditation") + `<div class="ladders">${S.accreditations.map((a) => `<section class="card ladder"><p class="k" style="color:var(--ink)">${cap(a.discipline)} Umpire</p>${posts(a.level, a.level < 0 ? "Not started" : `Step ${a.level + 1} of 4, ${LADDER[a.level]}`)}<h2>${a.level < 0 ? "Not started" : LADDER[a.level]}</h2><p>${a.level < 0 ? "Ask your coach about an assessment" : `Valid to ${my(a.expires_on)}`}</p></section>`).join("")}</div>
+    const level = (a) => `<section class="level"><div class="name"><h2>${cap(a.discipline)} Umpire</h2><p>${a.level < 0 ? "Ask your coach about an assessment" : `Valid to ${my(a.expires_on)}`}</p></div><p class="at">${a.level < 0 ? "Not started" : LADDER[a.level]}</p>
+      <ol>${LADDER.map((l, i) => `<li class="${i === a.level ? "now" : i < a.level ? "on" : ""}" ${i === a.level ? 'aria-current="step"' : ""}>${i < a.level ? icon("check", "sm") : ""}<span>${l}</span></li>`).join("")}</ol></section>`;
+    return title("Accreditation") + `<div class="card levels">${S.accreditations.map(level).join("")}</div>
       <h2 class="sect">Requirements</h2><ul class="rows">${S.compliance.map((c) => `<li><span class="grow"><b>${esc(c.name)}</b><span class="sub">${c.status === "approved" ? `Good until ${my(plus(c.completed, c.renew_months))}` : c.status === "pending_review" ? esc(c.file) : `Due ${dm(c.due)}`}</span></span>${c.status === "missing" ? `<label class="btn main">${icon("upload", "sm")} Upload<input type="file" class="sr" accept=".pdf,image/*" data-upload="${c.id}" /></label>` : `<span class="tag ${c.status === "approved" ? "ok" : ""}">${c.status === "approved" ? "Approved" : "With the committee"}</span>`}</li>`).join("")}</ul>
       <h2 class="sect">History</h2><ul class="rows">${S.accHistory.map((h) => `<li><span class="grow"><b>${cap(h.discipline)} Umpire, ${LADDER[h.level]}</b><span class="sub">Awarded by ${esc(h.by)}</span></span><span class="sub">${my(h.awarded_on)}</span></li>`).join("")}</ul>`;
   }
@@ -239,7 +247,7 @@
     const p = PORTS[a.state] || { code: "AUS" };
     return `<div class="ticket" style="--t:${t}"><div class="ports"><b>${p.code}</b><i>${icon("plane")}</i><b>CVG</b></div>
       <dl><div class="all"><dt>Umpire</dt><dd>${esc(name)}</dd></div><div><dt>${a.disciplines.length > 1 ? "Roles" : "Role"}</dt><dd>${esc(a.disciplines.map(cap).join(", "))}</dd></div><div><dt>Experience</dt><dd>${esc(a.years)}</dd></div>${a.league ? `<div class="all"><dt>From</dt><dd>${esc(a.league)}</dd></div>` : ""}</dl>
-      <div class="stub"><span>${NATS.dates}</span>${posts(-1)}</div></div>`;
+      <div class="stub"><span>${NATS.dates}</span><span>${NATS.place.split(", ")[1]}, USA</span></div></div>`;
   }
   const FLY = ["name", "home", "what", "years", "level", "been", "heard", "email"];
   const blankVisit = () => ({ step: -1, first: "", last: "", state: "", league: "", disciplines: [], years: "", level: "", been: "", note: "", heard: "", email: "", sent: false });
@@ -482,7 +490,7 @@
     document.body.classList.toggle("out", out); $("#bulk").classList.remove("on");
     if (out) {
       document.body.classList.remove("focus"); view.className = "";
-      if (mode === "loading") { view.innerHTML = `<div class="loading" role="status"><span class="sr">Signing you in</span>${posts(-1)}</div>`; shown = ""; return; }
+      if (mode === "loading") { view.innerHTML = `<div class="loading" role="status"><span class="sr">Signing you in</span><i></i><i></i><i></i></div>`; shown = ""; return; }
       if (visiting) {
         const keep = $("#globe"), first = !keep; view.innerHTML = viewVisit();
         if (keep) $("#globe").replaceWith(keep); else { const c = $("#globe"); globe = window.HubGlobe(c); c.addEventListener("click", (e) => { const b = c.getBoundingClientRect(), id = globe.hit(e.clientX - b.left, e.clientY - b.top); if (id) pickState(id); }); flown = null; }
@@ -531,7 +539,6 @@
     if (on("[data-resend]")) return sendLink(gate.sent);
     if (on("[data-other]")) { gate.sent = ""; gate.error = ""; render(); $("#si").focus(); return; }
     // everyday
-    if ((b = on("[data-game]"))) return gameSheet(b.dataset.game);
     if (on("[data-reel]")) return openReel();
     if ((b = on("[data-check]"))) {
       const [k, i] = b.dataset.check.split(":"), o = (k === "visit" ? S.visitSteps : S.onboarding)[+i]; if (k === "visit" && +i === 0) return;

@@ -11,8 +11,11 @@
   // The real USAFL ladder. Four steps, four posts.
   const LADDER = ["Candidate", "Introductory", "Development", "Advanced"];
 
+  // Club name -> logo file in img/clubs (copied from the Nationals app).
+  const CLUBS = { "Arizona Hawks": "azh", "Austin Crows": "aus", "Baltimore Dockers": "bal", "Baton Rouge Tigers": "btr", "Boston Demons": "bos", "Calgary Kangaroos": "cal", "Charlotte Blue Heelers": "cha", "Chicago Swans": "chi", "Cleveland Cannons": "cle", "Columbus Cats": "cbc", "D.C. Eagles": "dce", "Denver Bulldogs": "den", "Des Moines Roosters": "dsm", "Finger Lakes Blue Herons": "flk", "Golden Gate Iron Maidens": "ggm", "Golden Gate Roos": "ggr", "Houston Lonestars": "hou", "Jacksonville Saints": "jax", "Kansas City Power": "kc", "Los Angeles Dragons": "lad", "Maine Cats": "mai", "Minnesota Freeze": "min", "Nashville Kangaroos": "nas", "New York Magpies": "nym", "North Carolina Tigers": "nct", "North Star Blue Ox": "nsbo", "North Texas Devils": "ntd", "Oklahoma Buffaloes": "okb", "Orange County Giants": "oc", "Philadelphia Hawks": "phi", "Portland Steelheads": "por", "Rome Redbacks": "rom", "Sacramento Suns": "sac", "San Diego Lions": "sdl", "Seattle Grizzlies": "sea", "St. Louis AFC": "stl", "Tampa Bay Tiger Sharks": "tbs", "Virginia Lions": "val", "Wasatch WarGulls": "was", "Wilmington Bombers": "wil", "Wisconsin Wombats": "wis" };
+
   const DATA = {
-    today, inDays, LADDER,
+    today, inDays, LADDER, CLUBS,
     profile: { preferred_name: "Sam", full_name: "Sam Carter", email: "sam.carter@example.com", phone: "", home_club: "Austin Crows", city: "Austin", state: "TX", disciplines: ["field", "boundary"], bio: "" },
     // accreditations: level is the index into LADDER
     accreditations: [
@@ -35,7 +38,7 @@
     // appointments + events
     appointments: [
       { id: "g1", starts_at: sunday(1, 10, 30), home: "Austin Crows", away: "Denver Bulldogs", position: "field", venue: "Field 2", place: "Zilker Park, Austin, TX", event: "Metro round 3", with: ["Jo Mercer", "Leo Brandt"] },
-      { id: "g2", starts_at: sunday(1, 13), home: "Houston Lonestars", away: "Dallas Dingoes", position: "boundary", venue: "Field 1", place: "Zilker Park, Austin, TX", event: "Metro round 3", with: ["Ravi Patel", "Grace Liu"] },
+      { id: "g2", starts_at: sunday(1, 13), home: "Houston Lonestars", away: "North Texas Devils", position: "boundary", venue: "Field 1", place: "Zilker Park, Austin, TX", event: "Metro round 3", with: ["Ravi Patel", "Grace Liu"] },
       { id: "g3", starts_at: sunday(2, 11), home: "Austin Crows", away: "Houston Lonestars", position: "field", venue: "Field 1", place: "Zilker Park, Austin, TX", event: "Metro round 4", with: ["Hannah Ruiz", "Tyler Brooks"] },
     ],
     played: [
@@ -43,7 +46,7 @@
       { id: "p2", starts_at: new Date(2026, 9, 18, 9), title: "Division 3 semi final", position: "field", venue: "Field 5", event: "Nationals 2026" },
       { id: "p3", starts_at: new Date(2026, 9, 17, 14), title: "Division 2 pool game", position: "field", venue: "Field 2", event: "Nationals 2026" },
       { id: "p4", starts_at: new Date(2026, 9, 17, 10), title: "Women's Division 1 pool game", position: "boundary", venue: "Field 6", event: "Nationals 2026" },
-      { id: "p5", starts_at: new Date(2026, 8, 19, 12), title: "Austin Crows v Dallas Dingoes", position: "field", venue: "Field 1", event: "Metro round 1" },
+      { id: "p5", starts_at: new Date(2026, 8, 19, 12), home: "Austin Crows", away: "North Texas Devils", position: "field", venue: "Field 1", event: "Metro round 1" },
     ],
     gamesThisYear: 23,
     byMonth: [0, 1, 2, 3, 3, 2, 1, 2, 3, 5, 1, 0], // this year's games, January first
@@ -91,7 +94,7 @@
       ["Ravi Patel", "Denver Bulldogs", "Denver, CO", "coach", { field: 3, boundary: 2 }, "aaaa", 9, 18],
       ["Dana Okafor", "Houston Lonestars", "Houston, TX", "umpire", { boundary: 1 }, "aaap", 30, 4],
       ["Leo Brandt", "Austin Crows", "Austin, TX", "umpire", { field: 2, goal: 1 }, "apaa", 9, 15],
-      ["Hannah Ruiz", "Dallas Dingoes", "Dallas, TX", "umpire", { field: 1 }, "aaap", 30, 7],
+      ["Hannah Ruiz", "North Texas Devils", "Dallas, TX", "umpire", { field: 1 }, "aaap", 30, 7],
       ["Chris Vale", "Minnesota Freeze", "Minneapolis, MN", "umpire", { boundary: 2 }, "apaa", 44, 10],
       ["Mei Tanaka", "Seattle Grizzlies", "Seattle, WA", "umpire", { field: 2 }, "aaap", 30, 12],
       ["Owen Hartley", "Nashville Kangaroos", "Nashville, TN", "umpire", { goal: 2 }, "aaap", 58, 8],
