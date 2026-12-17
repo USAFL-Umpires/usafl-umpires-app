@@ -249,11 +249,12 @@
       <dl><div class="all"><dt>Umpire</dt><dd>${esc(name)}</dd></div><div><dt>${a.disciplines.length > 1 ? "Roles" : "Role"}</dt><dd>${esc(a.disciplines.map(cap).join(", "))}</dd></div><div><dt>Experience</dt><dd>${esc(a.years)}</dd></div>${a.league ? `<div class="all"><dt>From</dt><dd>${esc(a.league)}</dd></div>` : ""}</dl>
       <div class="stub"><span>${NATS.dates}</span><span>${NATS.place.split(", ")[1]}, USA</span></div></div>`;
   }
+  const ELSE = "Somewhere else";
   const FLY = ["name", "home", "what", "years", "level", "been", "heard", "email"];
-  const blankVisit = () => ({ step: -1, first: "", last: "", state: "", league: "", disciplines: [], years: "", level: "", been: "", note: "", heard: "", email: "", sent: false });
+  const blankVisit = () => ({ step: -1, first: "", last: "", state: "", league: "", disciplines: [], years: "", level: "", been: "", note: "", heard: "", heardOther: "", email: "", sent: false });
   let visit = Object.assign(blankVisit(), store.get("usafl.hub.visit") || {}), visitError = "", visitBusy = false, flown = null, visitDir = true;
   const saveVisit = () => store.set("usafl.hub.visit", visit);
-  const visitAnswers = (v) => ({ track: "nationals-2027", state: v.state, league: v.league, disciplines: v.disciplines, years: v.years, level: v.level, been: v.been, note: v.note, heard: v.heard });
+  const visitAnswers = (v) => ({ track: "nationals-2027", state: v.state, league: v.league, disciplines: v.disciplines, years: v.years, level: v.level, been: v.been, note: v.note, heard: v.heard === ELSE ? `${ELSE}: ${v.heardOther.trim()}` : v.heard });
   const visitName = () => [visit.first.trim(), visit.last.trim()].filter(Boolean).join(" ");
 
   function viewVisit() {
@@ -263,18 +264,17 @@
     const Q = {
       name: ["What's your name?", `<div class="stack">${inp("first", "First name", 'autocomplete="given-name" autofocus')}${inp("last", "Last name", 'autocomplete="family-name"')}</div>`],
       home: [`Where are you flying from, ${esc(v.first)}?`, `<div class="opts two" role="radiogroup">${Object.keys(PORTS).map((s) => `<button class="choice" role="radio" aria-checked="${v.state === s}" data-state="${s}"><span class="grow">${PORTS[s].name}</span><span class="tick">${icon("check")}</span></button>`).join("")}</div>`],
-      what: ["What do you umpire?", `<div class="opts">${["field", "boundary", "goal"].map((d) => `<button class="choice" aria-pressed="${v.disciplines.includes(d)}" data-many="${d}"><span class="grow">${cap(d)}</span><span class="tick">${icon("check")}</span></button>`).join("")}</div><div style="margin-top:20px">${inp("league", "Your league (optional)")}</div>`],
+      what: ["What do you umpire?", `<div class="opts">${["field", "boundary", "goal"].map((d) => `<button class="choice" aria-pressed="${v.disciplines.includes(d)}" data-many="${d}"><span class="grow">${cap(d)}</span><span class="tick">${icon("check")}</span></button>`).join("")}</div><div style="margin-top:20px">${inp("league", "Your league")}</div>`],
       years: ["How long have you been umpiring?", pickOne("years", ["1 to 2 years", "3 to 5 years", "6 to 10 years", "More than 10 years"])],
       level: ["What's the highest level you've done?", pickOne("level", ["Juniors", "Community seniors", "State league", "Talent pathway or higher"])],
       been: ["Been to a USAFL Nationals before?", pickOne("been", [["First time", "No, first time"], ["Been before", "Yes"]])],
-      heard: ["How did you hear about it?", pickOne("heard", ["A mate or another umpire", "My league or umpiring group", "Social media", "USAFL or a US club", "Somewhere else"])],
+      heard: ["How did you hear about it?", pickOne("heard", ["A mate or another umpire", "My league or umpiring group", "Social media", "USAFL or a US club", ELSE]) + (v.heard === ELSE ? `<div style="margin-top:20px">${inp("heardOther", "Where did you find us?", 'maxlength="120"')}</div>` : "")],
       email: ["Where should we send your ticket?", inp("email", "Email", 'type="email" autocomplete="email" inputmode="email" autofocus')],
     };
-    const next = { name: 1, home: 1, what: 1, email: 1 }[k] || (k !== "start" && k !== "sent" && v[k]);
     const err = visitError ? `<p class="err" role="alert">${esc(visitError)}</p>` : "";
     const body = k === "start" ? `<h1>Come and umpire Nationals in Ohio</h1><p>${NATS.dates}, ${NATS.place}</p><div class="nav"><button class="btn main" data-fly="next">Get your ticket</button></div>`
       : k === "sent" ? `<h1>You're on the list, ${esc(v.first)}</h1><div class="printer">${ticket(visitName(), v)}</div><p style="margin:28px 0 0">${NATIVE ? "Enter the code we sent to" : "Open the link we sent to"} <b style="color:var(--ink)">${esc(v.email)}</b> to finish your account</p>${codeForm()}${err}<div class="nav"><button class="btn" data-fly="resend" ${visitBusy ? "disabled" : ""}>${visitBusy ? "Sending" : "Send it again"}</button><button class="btn text" data-fly="edit">Change my answers</button></div>`
-      : `<form id="fly-form" novalidate style="display:contents"><h1>${Q[k][0]}</h1><div>${Q[k][1]}</div>${err}<div class="nav"><button type="button" class="btn" data-fly="back" aria-label="Back">${icon("chevron-left")}</button>${next ? `<button class="btn main" ${visitBusy ? "disabled" : ""}>${k === "email" ? (visitBusy ? "Sending" : "Print my ticket") : "Next"}</button>` : ""}</div></form>`;
+      : `<form id="fly-form" novalidate style="display:contents"><h1>${Q[k][0]}</h1><div>${Q[k][1]}</div>${err}<div class="nav"><button type="button" class="btn" data-fly="back" aria-label="Back">${icon("chevron-left")}</button><button class="btn main" ${visitBusy ? "disabled" : ""}>${k === "email" ? (visitBusy ? "Sending" : "Print my ticket") : "Next"}</button></div></form>`;
     const f = v.sent ? 1 : Math.max(0, v.step) / FLY.length;
     return `<div class="fly ${v.sent ? "sent" : ""}"><section class="panel"><div class="head"><a class="mark" href="#/home" aria-label="USAFL Umpires, home"><img src="icons/icon-192.png" alt="" /></a>${v.step >= 0 || v.sent ? line(f, "Sign-up progress") : `<a class="btn slim" href="#/home" style="margin-left:auto">Sign in</a>`}</div><div class="body ${visitDir ? "in" : ""}">${body}</div></section>
       <section class="sky"><canvas id="globe" data-r="0.46" aria-hidden="true"></canvas><div class="odo" id="odo" aria-hidden="true"></div></section></div>`;
@@ -292,11 +292,22 @@
     else if (k === "home") globe.go({ from: p && p.at, t: 0, zoom: phone ? 1.65 : 2.5, at: [134, phone ? -25 : -27.5], picked: v.state, cities: Object.keys(PORTS).map((s) => ({ id: s, name: PORTS[s].name, lon: PORTS[s].at[0], lat: PORTS[s].at[1], side: PORTS[s].side, dy: PORTS[s].dy })) }, jump);
     else globe.go({ from: p.at, t, zoom: phone ? 1.15 : 1.2, route: true, ms: 1500 }, jump);
   }
+  // What a question still needs: [message, input to focus], or null when it's answered.
+  function visitGap(k) {
+    const v = visit;
+    if (k === "name") return v.first.trim() ? null : ["Add your first name", "first"];
+    if (k === "home") return v.state ? null : ["Pick where you're flying from"];
+    if (k === "what") return !v.disciplines.length ? ["Pick at least one"] : v.league.trim() ? null : ["Add your league", "league"];
+    if (k === "email") return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email.trim()) ? null : ["Enter your email address", "email"];
+    if (k === "heard" && v.heard === ELSE && !v.heardOther.trim()) return ["Tell us where you found us", "heardOther"];
+    return v[k] ? null : ["Pick one"];
+  }
   function flyNext(delta) {
     const v = visit, k = FLY[v.step];
     if (delta > 0 && v.step >= 0) {
-      const bad = k === "name" ? !v.first.trim() && "Add your first name" : k === "home" ? !v.state && "Pick where you're flying from" : k === "what" ? !v.disciplines.length && "Pick at least one" : k === "email" ? !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email.trim()) && "Enter your email address" : !v[k] && "Pick one";
-      if (bad) { visitError = bad; visitDir = false; render(); return; }
+      // The last step rechecks every answer, so one started on an older version can't skip a question.
+      const at = k === "email" ? FLY.findIndex(visitGap) : v.step, gap = at < 0 ? null : visitGap(FLY[at]);
+      if (gap) { v.step = at; visitError = gap[0]; visitDir = false; saveVisit(); render(); const el = gap[1] && $(`[data-v="${gap[1]}"]`); if (el) el.focus(); return; }
       if (k === "email") { sendVisit(); return; }
     }
     visitError = ""; visitDir = true; v.step = Math.max(-1, v.step + delta); saveVisit(); render(); scrollTo(0, 0);
@@ -511,7 +522,7 @@
   }
   const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
   function applyTheme() { const t = store.get("usafl.theme"), d = t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches); document.documentElement.dataset.theme = d ? "dark" : "light"; $("#theme-color").content = d ? "#0e0e0d" : "#eae9e4"; if (NATIVE) window.Capacitor.Plugins.StatusBar.setStyle({ style: d ? "DARK" : "LIGHT" }).catch(() => {}); [globe, ($("#trip-globe") || {})._g].forEach((g) => { if (g) g.repaint(); }); }
-  function pickState(id) { visit.state = id; visitError = ""; visitDir = false; saveVisit(); render(); setTimeout(() => { if (visit.state === id && FLY[visit.step] === "home") flyNext(1); }, calm() ? 0 : 550); }
+  function pickState(id) { visit.state = id; visitError = ""; visitDir = false; saveVisit(); render(); const b = $(`[data-state="${id}"]`); if (b) b.focus({ preventScroll: true }); }
 
   // ---------- events ----------
   document.addEventListener("click", (e) => {
@@ -530,7 +541,7 @@
     if ((b = on("[data-play]"))) return playStep(b.dataset.play);
     // the journey
     if ((b = on("[data-state]"))) return pickState(b.dataset.state);
-    if ((b = on("[data-one]"))) { const f = b.dataset.one; visit[f] = b.dataset.val; visitError = ""; visitDir = false; saveVisit(); render(); const at = visit.step; setTimeout(() => { if (visit.step === at && !visit.sent) flyNext(1); }, calm() ? 0 : 380); return; }
+    if ((b = on("[data-one]"))) { const f = b.dataset.one; visit[f] = b.dataset.val; visitError = ""; visitDir = false; saveVisit(); render(); ($('[data-v="heardOther"]') || $(`[data-one="${f}"][aria-checked="true"]`)).focus(); return; }
     if ((b = on("[data-many]"))) { const d = b.dataset.many; visit.disciplines = visit.disciplines.includes(d) ? visit.disciplines.filter((x) => x !== d) : ["field", "boundary", "goal"].filter((x) => x === d || visit.disciplines.includes(x)); visitError = ""; visitDir = false; saveVisit(); render(); $(`[data-many="${d}"]`).focus(); return; }
     if ((b = on("[data-fly]"))) { const a = b.dataset.fly; if (a === "next") flyNext(1); else if (a === "back") flyNext(-1); else if (a === "resend") sendVisit(); else { visit.sent = false; visit.step = 0; visitDir = true; saveVisit(); render(); } return; }
     // sign in and out
