@@ -77,7 +77,7 @@
   // ---------- home ----------
   const top = (label, side = "") => `<div class="k"><span>${label}</span>${side}</div>`, go45 = () => `<span class="go-dot">${icon("arrow-right", "sm")}</span>`;
   const fig = (n, small = "") => `<div class="fig"><span>${n}</span>${small ? `<small>${small}</small>` : ""}</div>`;
-  const reelTile = (cls) => `<button class="tile dark film-tile ${cls}" data-reel><div class="push" style="width:100%"><h2>What we've been up to</h2><i class="play">${icon("play")}</i></div></button>`;
+  const reelTile = (cls, label = "What we've been up to") => `<button class="tile dark film-tile ${cls}" data-reel><div class="push" style="width:100%"><h2>${label}</h2><i class="play">${icon("play")}</i></div></button>`;
   const art = window.HUB_ART, beside = (pic, html) => `<div class="beside"><div>${html}</div>${art(pic)}</div>`;
   const dots = (list) => { const now = list.findIndex((x) => !x); return `<div class="dots" aria-hidden="true">${list.map((x, i) => `<i class="${x ? "on" : i === now ? "now" : ""}"></i>`).join("")}</div>`; };
   // A half ring in equal parts: one part per requirement, orange where something is missing.
@@ -117,8 +117,9 @@
     return `<div class="bento"><div class="tile pass s5">${ticket(S.profile.full_name, S.visit, readiness())}</div>
       <a class="tile globe-tile s7 tall" href="#/trip">${`<canvas id="trip-globe" data-r="0.44" data-cy="0.54" aria-hidden="true"></canvas>`}${top("Your trip", go45())}${p ? `<div class="odo"><b>${Math.round(tripGlobeKm(p)).toLocaleString("en-US")} km</b><span>from ${p.name}</span></div>` : ""}</a>
       <a class="tile clay s5" href="#/checklist">${top("Next", go45())}<div class="push">${beside(next ? next.art || "list" : "plane", `<h2>${next ? esc(next.title) : "You're ready to go"}</h2>`)}</div></a>
-      <section class="tile sand s5 half">${top("Nationals 2027")}<div class="push">${beside("calendar", fig(daysTo(NATS.starts), "days"))}</div></section>
-      ${st === "declined" || st === "withdrawn" ? `<section class="tile s7 half">${top("Your spot")}<div class="push">${beside("flags", `<h2>${st === "declined" ? "Not this time" : "Withdrawn"}</h2>`)}</div></section>` : `<button class="tile s7 half" data-coming aria-haspopup="dialog">${top("Are you coming?", `<span class="chip">Change</span>`)}<div class="push" style="width:100%">${beside("flags", `<h2>${S.visitStage == null ? "Let us know" : STAGES[S.visitStage][0]}</h2>`)}${dots(STAGES.map((_, i) => S.visitStage != null && (i < S.visitStage || S.visitStage === 3)))}</div></button>`}</div>
+      <section class="tile sand s4 half">${top("Nationals 2027")}<div class="push">${beside("calendar", fig(daysTo(NATS.starts), "days"))}</div></section>
+      ${st === "declined" || st === "withdrawn" ? `<section class="tile s5 half">${top("Your spot")}<div class="push">${beside("flags", `<h2>${st === "declined" ? "Not this time" : "Withdrawn"}</h2>`)}</div></section>` : `<button class="tile s5 half" data-coming aria-haspopup="dialog">${top("Are you coming?", `<span class="chip">Change</span>`)}<div class="push" style="width:100%">${beside("flags", `<h2>${S.visitStage == null ? "Let us know" : STAGES[S.visitStage][0]}</h2>`)}${dots(STAGES.map((_, i) => S.visitStage != null && (i < S.visitStage || S.visitStage === 3)))}</div></button>`}
+      ${reelTile("s3 fill", "See what last year was like")}</div>
       ${S.visitMessage ? `<div class="said" style="background:var(--bg);margin-top:12px"><b>From the committee</b>${esc(S.visitMessage)}</div>` : ""}`;
   }
   function homeStaff() {
@@ -254,6 +255,39 @@
     if (mode !== "live") return done();
     Hub.setStage(n).then(done).catch(() => { if (S.visitStage === n) { S.visitStage = was; render(); } toast("Couldn't save that. Try again."); });
   }
+  // The two days that matter for transport and hotels: reaching Cincinnati and leaving it. Dates are kept as "2027-10-14".
+  const dayOf = (iso) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d); }, isoOf = (y, m, d) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const dayName = (iso) => dayOf(iso).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }).replace(",", ""), nightsIn = (a, b) => Math.round((dayOf(b) - dayOf(a)) / 864e5);
+  const PLAY = ["2027-10-15", "2027-10-16", "2027-10-17"], MONTHS = [[2027, 8], [2027, 9], [2027, 10]];
+  let picking = null;
+  function drawCal(focus) {
+    const { arrive, leave, at } = picking, [y, m] = MONTHS[at], first = (new Date(y, m, 1).getDay() + 6) % 7, n = new Date(y, m + 1, 0).getDate();
+    const cells = Array.from({ length: n }, (_, i) => { const iso = isoOf(y, m, i + 1), end = iso === arrive || iso === leave, mid = arrive && leave && iso > arrive && iso < leave, play = PLAY.includes(iso);
+      return `<button data-day="${iso}" ${i ? "" : `style="grid-column:${first + 1}"`} class="${end ? "end" : ""} ${mid ? "mid" : ""} ${leave && iso === arrive ? "from" : ""} ${iso === leave ? "to" : ""} ${play ? "natl" : ""}" aria-pressed="${end}" aria-label="${dayOf(iso).toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}${iso === arrive ? ", arriving" : iso === leave ? ", leaving" : ""}${play ? ", Nationals" : ""}"><span>${i + 1}</span></button>`; }).join("");
+    $("#cal").innerHTML = `<div class="ends"><div class="${!arrive || leave ? "" : "set"} ${arrive ? "" : "now"}"><span>Arrive</span><b>${arrive ? dayName(arrive) : "Pick a day"}</b></div><div class="${arrive && !leave ? "now" : ""}"><span>Leave</span><b>${leave ? dayName(leave) : arrive ? "Pick a day" : "&nbsp;"}</b></div></div>
+      <div class="cal-top"><button class="icon-btn" data-month="-1" aria-label="Earlier month" ${at ? "" : "disabled"}>${icon("chevron-left")}</button><b aria-live="polite">${new Date(y, m, 1).toLocaleDateString("en-AU", { month: "long", year: "numeric" })}</b><button class="icon-btn" data-month="1" aria-label="Later month" ${at < MONTHS.length - 1 ? "" : "disabled"}>${icon("chevron-right")}</button></div>
+      <div class="cal-days" aria-hidden="true">${["M", "T", "W", "T", "F", "S", "S"].map((d) => `<span>${d}</span>`).join("")}</div><div class="cal-grid">${cells}</div>
+      <p class="cal-key"><i></i>Nationals</p><div class="acts"><button class="btn main" data-savedates ${arrive && leave ? "" : "disabled"}>${arrive && leave ? `Save, ${plural(nightsIn(arrive, leave), "night")}` : "Save"}</button></div>`;
+    const f = focus && $(focus, dlg); if (f && !f.disabled) f.focus({ preventScroll: true });
+  }
+  function datesSheet() {
+    const d = S.visitDates || {}, at = d.arrive ? MONTHS.findIndex((x) => d.arrive.startsWith(isoOf(x[0], x[1], 1).slice(0, 7))) : 1;
+    picking = { arrive: d.arrive || "", leave: d.leave || "", at: at < 0 ? 1 : at };
+    sheet(`<h2>When will you be in Cincinnati?</h2><div id="cal"></div>`, "cal"); drawCal();
+  }
+  function pickDay(iso) {
+    const p = picking; if (!p.arrive || p.leave || iso <= p.arrive) { p.arrive = iso; p.leave = ""; } else p.leave = iso;
+    drawCal(`[data-day="${iso}"]`);
+  }
+  function saveDates() {
+    const was = S.visitDates, step = S.visitSteps.find((s) => s.dates), ticked = step.done, now = { arrive: picking.arrive, leave: picking.leave };
+    const put = (d, done) => { S.visitDates = d; step.done = done; if (mode === "live") keepTicks(); render(); };
+    closeSheet(); put(now, true); const back = $("[data-dates]"); if (back) back.focus({ preventScroll: true });
+    const ok = () => toast("Thanks, we've got your dates");
+    if (mode !== "live") return ok();
+    Hub.setDates(now.arrive, now.leave).then(ok).catch(() => { if (S.visitDates === now) put(was, ticked); toast("Couldn't save your dates. Try again."); });
+  }
+  const keepTicks = () => store.set("usafl.hub.visitDone", S.visitSteps.filter((s) => s.done).map((s) => s.title));
   const weekendSheet = () => sheet(`<h2>Nationals 2027</h2>${plan([["Where", `${NATS.venue}, ${NATS.place}, just north of Cincinnati`]].concat(WEEKEND))}<h3 class="sect">Football</h3>${plan(GAMES)}<h3 class="sect">Questions</h3>${plan(ASK)}`);
   const PORTS = {
     VIC: { code: "MEL", name: "Melbourne", state: "Victoria", at: [144.84, -37.67], side: "l", dy: 4 }, NSW: { code: "SYD", name: "Sydney", state: "New South Wales", at: [151.18, -33.95] },
@@ -369,7 +403,7 @@
       const tick = `<button class="check" role="checkbox" aria-checked="${s.done}" aria-label="${esc(s.title)}" data-check="visit:${i}"><span class="box">${icon("check")}</span></button>`;
       if (!s.how) return `<li class="task ${s.done ? "done" : ""}"><div class="row">${tick}<span class="name"><b>${esc(s.title)}</b></span></div></li>`;
       return `<li class="task ${s.done ? "done" : ""} ${open ? "open" : ""}"><div class="row">${tick}<button class="name" data-step="${i}" aria-expanded="${open}" aria-controls="step-${i}"><span class="grow"><b>${esc(s.title)}</b><span class="sub">${esc(s.body)}</span></span><span class="how"><span>${open ? "Close" : "How to"}</span>${icon("chevron-down", "sm")}</span></button></div>
-        <div class="fold" id="step-${i}" ${open ? "" : "inert"}><div><div class="inside">${s.rows ? plan(s.rows) : ""}<ul>${s.how.map((h) => `<li>${esc(h)}</li>`).join("")}</ul><div class="acts">${s.stage ? `<button class="btn main" data-coming>Change your status</button>` : ""}${s.links.map((l, n) => { const web = l[1].startsWith("http"); return `<a class="btn ${!n && !s.stage ? "main" : ""}" href="${esc(stepLink(l[1]))}" ${web ? 'target="_blank" rel="noopener"' : ""}>${l[0]}${web ? icon("arrow-right", "sm") : ""}</a>`; }).join("")}</div></div></div></div></li>`; };
+        <div class="fold" id="step-${i}" ${open ? "" : "inert"}><div><div class="inside">${s.rows ? plan(s.rows) : ""}${s.dates && S.visitDates ? plan([["Arrive", dayName(S.visitDates.arrive)], ["Leave", dayName(S.visitDates.leave)]]) : ""}<ul>${s.how.map((h) => `<li>${esc(h)}</li>`).join("")}</ul><div class="acts">${s.dates ? `<button class="btn main" data-dates>${S.visitDates ? "Change your dates" : "Choose your dates"}</button>` : ""}${s.links.map((l, n) => { const web = l[1].startsWith("http"); return `<a class="btn ${n ? "" : "main"}" href="${esc(stepLink(l[1]))}" ${web ? 'target="_blank" rel="noopener"' : ""}>${l[0]}${web ? icon("arrow-right", "sm") : ""}</a>`; }).join("")}</div></div></div></div></li>`; };
     return title("Checklist", `<span class="tag num">${all.filter((s) => s.done).length} of ${all.length}</span>`) + G.map((g, i) => `<h2 class="sect" ${i ? "" : 'style="margin-top:0"'}>${g}</h2><ul class="rows todo">${all.filter((s) => s.group === g).map(step).join("")}</ul>`).join("");
   }
   function viewTrip() {
@@ -400,7 +434,7 @@
     (await Hub.profilesByIds([...new Set(apps.flatMap((a) => [a.user_id, a.reviewed_by]).concat(notes.map((n) => n.author_id)).filter(Boolean))])).forEach((p) => { people[p.id] = p; });
     S.applications = apps.map((a) => {
       const p = people[a.user_id] || {}, an = a.answers || {}, disc = (an.disciplines && an.disciplines.length ? an.disciplines : p.disciplines || []).filter((d) => d !== "coach");
-      return { id: a.id, user_id: a.user_id, live: true, role: p.role, track: an.track || "", stage: a.travel_stage, stage_days: a.travel_stage_at ? daysSince(a.travel_stage_at) : null, name: p.full_name || p.email || "No name yet", email: p.email || "", where: [p.city, p.state, p.country && p.country !== "USA" ? p.country : ""].filter(Boolean).join(", ") || "Location not given",
+      return { id: a.id, user_id: a.user_id, live: true, role: p.role, track: an.track || "", arrive: a.arrive_on, leave: a.leave_on, stage: a.travel_stage, stage_days: a.travel_stage_at ? daysSince(a.travel_stage_at) : null, name: p.full_name || p.email || "No name yet", email: p.email || "", where: [p.city, p.state, p.country && p.country !== "USA" ? p.country : ""].filter(Boolean).join(", ") || "Location not given",
         wants: disc[0] || "", wantsAll: disc.map(cap).join(", ") || "Not given", days: daysSince(a.submitted_at || a.created_at), status: a.status, club: p.home_club || "Not given", answers: answerPairs(an), decided_days: a.reviewed_at ? daysSince(a.reviewed_at) : 0, decided_by: (people[a.reviewed_by] || {}).full_name || "the committee", decision_message: a.decision_message || "",
         notes: notes.filter((n) => n.user_id === a.user_id).map((n) => ({ author: (people[n.author_id] || {}).full_name || "Committee", days: daysSince(n.created_at), body: n.body })) };
     });
@@ -430,7 +464,7 @@
     return title("Expressions of interest", seg("apps", [["waiting", "Waiting", sets.waiting.length], ["visiting", "Nationals", S.applications.filter((a) => a.track).length], ["decided", "Decided"]])) + (appsError ? `<p class="said" role="status" style="margin:0 0 24px">${esc(appsError)}</p>` : "") + (ui.apps === "visiting" ? stageBoard(list) : "") +
       `<div class="inbox ${id ? "picked" : ""}"><div class="rows list">${list.map((a) => `<a href="#/applications/${a.id}" ${cur && a.id === cur.id ? 'aria-current="true"' : ""}>${face(a.name)}<span class="grow"><b>${esc(a.name)}</b><span class="sub">${ui.apps === "visiting" ? stageName(a) : a.track ? "Nationals 2027" : esc(a.where)}</span></span>${ui.apps === "visiting" ? (a.stage === 3 ? `<span class="tag ok">${icon("check", "sm")}<span class="sr">Booked in</span></span>` : "") : `<span class="sub">${waiting(a) ? ago(a.days) : STATUS[a.status]}</span>`}</a>`).join("") || `<p class="empty">${ui.apps === "waiting" ? "Nothing waiting" : ui.apps === "visiting" ? (ui.stage ? "Nobody here right now" : "No Visiting Umpires yet") : "No decisions yet"}</p>`}</div>
       ${cur ? `<article class="sheet-like"><a class="btn slim back" href="#/applications" style="margin-bottom:20px">${icon("chevron-left", "sm")} All</a><div class="person">${face(cur.name, "")}<div><h2>${esc(cur.name)}</h2><p>${esc(cur.where)}${cur.email ? `<br />${esc(cur.email)}` : ""}</p></div></div>${act}
-        <dl class="qa" style="margin-top:24px">${cur.track ? `<div><dt>Coming to Nationals</dt><dd>${stageName(cur)}${cur.stage != null && cur.stage_days != null ? `<br /><span style="color:var(--ink-2);font-weight:400">Updated ${ago(cur.stage_days).toLowerCase()}</span>` : ""}</dd></div>` : ""}<div><dt>Wants to umpire</dt><dd>${esc(cur.wantsAll || cap(cur.wants))}</dd></div>${cur.track ? "" : `<div><dt>Home club</dt><dd>${esc(cur.club)}</dd></div>`}${cur.answers.filter((q) => !(cur.track && q[0] === "Umpires")).map((q) => `<div><dt>${esc(q[0])}</dt><dd>${esc(q[1])}</dd></div>`).join("")}</dl>
+        <dl class="qa" style="margin-top:24px">${cur.track ? `<div><dt>Coming to Nationals</dt><dd>${stageName(cur)}${cur.stage != null && cur.stage_days != null ? `<br /><span style="color:var(--ink-2);font-weight:400">Updated ${ago(cur.stage_days).toLowerCase()}</span>` : ""}</dd></div><div><dt>In Cincinnati</dt><dd>${cur.arrive && cur.leave ? `${dayName(cur.arrive)} to ${dayName(cur.leave)}, ${plural(nightsIn(cur.arrive, cur.leave), "night")}` : "No dates yet"}</dd></div>` : ""}<div><dt>Wants to umpire</dt><dd>${esc(cur.wantsAll || cap(cur.wants))}</dd></div>${cur.track ? "" : `<div><dt>Home club</dt><dd>${esc(cur.club)}</dd></div>`}${cur.answers.filter((q) => !(cur.track && q[0] === "Umpires")).map((q) => `<div><dt>${esc(q[0])}</dt><dd>${esc(q[1])}</dd></div>`).join("")}</dl>
         <h3>Committee notes</h3>${cur.notes.map((n) => `<div class="note-item"><b>${esc(n.author)}</b><span>${ago(n.days)}</span><p>${esc(n.body)}</p></div>`).join("")}<div class="stack" style="margin-top:12px"><label class="field"><span class="sr">Add a note</span><textarea id="note" rows="2" placeholder="Add a note"></textarea></label><div><button class="btn slim" data-note>Save note</button></div></div></article>` : ""}</div>`;
   }
 
@@ -569,9 +603,9 @@
           }
         }
         if (app && app.answers && app.answers.track === "nationals-2027") {
-          role = "visitor"; Hub.welcome(); S.visitStatus = app.status; S.visitStage = app.travel_stage; S.visitMessage = app.decision_message || "";
+          role = "visitor"; Hub.welcome(); S.visitStatus = app.status; S.visitStage = app.travel_stage; S.visitDates = app.arrive_on && app.leave_on ? { arrive: app.arrive_on, leave: app.leave_on } : null; S.visitMessage = app.decision_message || "";
           S.visit = Object.assign({ state: "", league: "", disciplines: [], years: "", level: "", been: "", note: "" }, app.answers);
-          const ticks = store.get("usafl.hub.visitDone") || []; S.visitSteps.forEach((s, i) => { s.done = i === 0 || ticks.includes(s.title); });
+          const ticks = store.get("usafl.hub.visitDone") || []; S.visitSteps.forEach((s, i) => { s.done = i === 0 || ticks.includes(s.title) || !!(s.dates && S.visitDates); });
           visit = blankVisit(); store.set("usafl.hub.visit", null);
         }
       } catch (e) { /* Still signed in; the answers stay on this device and are sent on the next visit. */ }
@@ -678,6 +712,10 @@
     if ((b = on("[data-many]"))) { const d = b.dataset.many; visit.disciplines = visit.disciplines.includes(d) ? visit.disciplines.filter((x) => x !== d) : ["field", "boundary", "goal"].filter((x) => x === d || visit.disciplines.includes(x)); visitError = ""; visitDir = false; saveVisit(); render(); $(`[data-many="${d}"]`).focus(); return; }
     if (on("[data-weekend]")) return weekendSheet();
     if (on("[data-coming]")) return stageSheet();
+    if (on("[data-dates]")) return datesSheet();
+    if ((b = on("[data-day]"))) return pickDay(b.dataset.day);
+    if ((b = on("[data-month]"))) { picking.at += +b.dataset.month; return drawCal(`[data-month="${b.dataset.month}"]`); }
+    if (on("[data-savedates]")) return saveDates();
     if ((b = on("[data-stage]"))) return setStage(+b.dataset.stage);
     if ((b = on("[data-step]"))) { // unfold in place so it can animate
       const s = S.visitSteps[+b.dataset.step].title, open = !stepsOpen.has(s); stepsOpen[open ? "add" : "delete"](s);
@@ -696,7 +734,7 @@
     if (on("[data-reel]")) return openReel();
     if ((b = on("[data-check]"))) {
       const [k, i] = b.dataset.check.split(":"), o = (k === "visit" ? S.visitSteps : S.onboarding)[+i]; if (k === "visit" && +i === 0) return;
-      o.done = !o.done; if (k === "visit" && mode === "live") store.set("usafl.hub.visitDone", S.visitSteps.filter((s) => s.done).map((s) => s.title)); render(); const f = $(`[data-check="${k}:${i}"]`); if (f) f.focus({ preventScroll: true }); return;
+      o.done = !o.done; if (k === "visit" && mode === "live") keepTicks(); render(); const f = $(`[data-check="${k}:${i}"]`); if (f) f.focus({ preventScroll: true }); return;
     }
     if ((b = on("[data-withdraw]"))) { const was = S.application.status; S.application.status = b.dataset.withdraw; render(); toast(b.dataset.withdraw === "withdrawn" ? "EOI withdrawn" : "EOI sent", () => { S.application.status = was; render(); }); return; }
     if ((b = on("[data-save]"))) return saveProfile(b);

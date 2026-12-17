@@ -84,6 +84,7 @@ window.Hub = (function () {
     profilesByIds(ids) { return ids.length ? call("/rest/v1/profiles?select=id,full_name,email,city,state,country,home_club,disciplines,role&id=in.(" + ids.join(",") + ")", {}, true) : Promise.resolve([]); },
     notesFor(ids) { return ids.length ? call("/rest/v1/staff_notes?select=*&order=created_at.asc&user_id=in.(" + ids.join(",") + ")", {}, true) : Promise.resolve([]); },
     patchApplication(id, fields) { return call("/rest/v1/applications?id=eq." + id, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(fields) }, true).then((r) => { if (!r.length) throw new Error("Nothing was changed"); return r[0]; }); },
+    setDates(arrive, leave) { return call("/rest/v1/applications?user_id=eq." + session.user_id, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ arrive_on: arrive, leave_on: leave }) }, true).then((r) => { if (!r.length) throw new Error("Nothing was changed"); return r[0]; }); },
     // Asks the server for the one thank-you email. It sends once per person, so asking again is harmless; a failure is tried again next visit.
     welcome() {
       const k = "usafl.hub.welcomed", id = session && session.user_id;
