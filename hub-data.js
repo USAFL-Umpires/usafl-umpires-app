@@ -79,11 +79,11 @@
     visitStatus: "submitted",
     visitMessage: "",
     visitSteps: [
-      { title: "Make your profile", body: "", done: true, group: "Now" },
-      { title: "Check your US entry requirements", body: "ESTA or visa, before you book anything", done: false, group: "Now" },
-      { title: "Book flights to Cincinnati", body: "Your international flight and your US connection", done: false, group: "Once your spot is confirmed" },
-      { title: "Tell us your dates", body: "When you land and when you leave", done: false, group: "Once your spot is confirmed" },
-      { title: "Check where you're staying", body: "We'll try to find you a place for the 4 nights", done: false, group: "Once your spot is confirmed" },
+      { title: "Make your profile", art: "person", body: "", done: true, group: "Now" },
+      { title: "Check your US entry requirements", art: "passport", body: "ESTA or visa, before you book anything", done: false, group: "Now" },
+      { title: "Book flights to Cincinnati", art: "plane", body: "Your international flight and your US connection", done: false, group: "Once your spot is confirmed" },
+      { title: "Tell us your dates", art: "calendar", body: "When you land and when you leave", done: false, group: "Once your spot is confirmed" },
+      { title: "Check where you're staying", art: "bed", body: "We'll try to find you a place for the 4 nights", done: false, group: "Once your spot is confirmed" },
     ],
     roster: { field: 34, boundary: 17, goal: 12 },
     // profiles + accreditations + member_compliance, one line per member
