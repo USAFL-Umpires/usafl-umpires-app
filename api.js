@@ -84,6 +84,12 @@ window.Hub = (function () {
     profilesByIds(ids) { return ids.length ? call("/rest/v1/profiles?select=id,full_name,email,city,state,country,home_club,disciplines,role&id=in.(" + ids.join(",") + ")", {}, true) : Promise.resolve([]); },
     notesFor(ids) { return ids.length ? call("/rest/v1/staff_notes?select=*&order=created_at.asc&user_id=in.(" + ids.join(",") + ")", {}, true) : Promise.resolve([]); },
     patchApplication(id, fields) { return call("/rest/v1/applications?id=eq." + id, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(fields) }, true).then((r) => { if (!r.length) throw new Error("Nothing was changed"); return r[0]; }); },
+    // Asks the server for the one thank-you email. It sends once per person, so asking again is harmless; a failure is tried again next visit.
+    welcome() {
+      const k = "usafl.hub.welcomed", id = session && session.user_id;
+      try { if (!id || localStorage.getItem(k) === id) return; } catch (e) {}
+      call("/functions/v1/welcome-email", { method: "POST", body: "{}" }, true).then((r) => { if (r && r.sent) try { localStorage.setItem(k, id); } catch (e) {} }).catch(() => {});
+    },
     // A visiting umpire's own answer to "are you coming?", 0 to 3.
     setStage(n) { return call("/rest/v1/applications?user_id=eq." + session.user_id, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ travel_stage: n }) }, true).then((r) => { if (!r.length) throw new Error("Nothing was changed"); return r[0]; }); },
     setRole(userId, role) { return call("/rest/v1/profiles?id=eq." + userId, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ role }) }, true).then((r) => { if (!r.length) throw new Error("Nothing was changed"); return r[0]; }); },

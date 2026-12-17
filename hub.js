@@ -31,8 +31,8 @@
   const NAV = {
     umpire: [["home", "Home", "house"], ["games", "Games", "calendar"], ["training", "Training", "graduation-cap"], ["accreditation", "Accreditation", "award"]],
     visitor: [["home", "Home", "ticket"], ["checklist", "Checklist", "list-checks"], ["training", "Training", "graduation-cap"], ["trip", "Trip", "plane"]],
-    applicant: [["home", "Home", "house"], ["application", "Application", "file-text"], ["training", "Training", "graduation-cap"], ["steps", "First steps", "list-checks"]],
-    staff: [["home", "Home", "house"], ["applications", "Applications", "inbox"], ["documents", "Documents", "shield-check"], ["members", "Members", "users"]],
+    applicant: [["home", "Home", "house"], ["application", "My EOI", "file-text"], ["training", "Training", "graduation-cap"], ["steps", "First steps", "list-checks"]],
+    staff: [["home", "Home", "house"], ["applications", "EOIs", "inbox"], ["documents", "Documents", "shield-check"], ["members", "Members", "users"]],
   };
   let role = ROLES[store.get("usafl.hub.previewRole")] ? store.get("usafl.hub.previewRole") : "umpire";
   let mode = "gate", me = null; // gate = signed out, loading, live = signed in, preview = sample data only
@@ -108,7 +108,7 @@
   const track = (list, at) => `<ol class="track">${list.map((t, i) => `<li class="${i < at ? "done" : i === at ? "now" : ""}"${i === at ? ' aria-current="step"' : ""}>${t}</li>`).join("")}</ol>`;
   function homeApplicant() {
     const A = S.application, gone = A.status === "withdrawn", next = S.onboarding.find((o) => !o.done), n = S.onboarding.filter((o) => o.done).length;
-    return `<div class="bento"><section class="tile hot match s5 tall">${grain}${top("Your application")}<h1>${gone ? "Withdrawn" : A.status === "approved" ? "You're in" : "With the committee"}</h1>${gone ? "" : `<p class="when">Sent ${ago(A.submitted_days).toLowerCase()}</p>`}<div class="push" style="position:relative;z-index:1">${gone ? "" : track(["Sent", "In review", "Decision"], ["submitted", "under_review", "approved"].indexOf(A.status))}<div class="acts"><a class="btn ink" href="#/application">${gone ? "Send it again" : "See your answers"}</a></div></div></section>
+    return `<div class="bento"><section class="tile hot match s5 tall">${grain}${top("Your expression of interest")}<h1>${gone ? "Withdrawn" : A.status === "approved" ? "You're in" : "With the committee"}</h1>${gone ? "" : `<p class="when">Sent ${ago(A.submitted_days).toLowerCase()}</p>`}<div class="push" style="position:relative;z-index:1">${gone ? "" : track(["Sent", "In review", "Decision"], ["submitted", "under_review", "approved"].indexOf(A.status))}<div class="acts"><a class="btn ink" href="#/application">${gone ? "Send it again" : "See your answers"}</a></div></div></section>
       <a class="tile s7" href="#/steps">${top("First steps", go45())}<div class="push">${beside("list", `<h2>${next ? esc(next.title) : "All done"}</h2>`)}${dots(S.onboarding.map((o) => o.done))}<p class="num" style="margin-top:12px">${n} of ${S.onboarding.length}</p></div></a>
       ${trainTile("sand s4")}${reelTile("s3 fill")}</div>`;
   }
@@ -124,8 +124,8 @@
   function homeStaff() {
     const q = S.queue, d = S.docsWaiting, n = q.length + d.length, all = TRAINING.filter((m) => m.stats[0]), sum = (k) => all.reduce((t, m) => t + m.stats[k], 0), look = S.members.filter((m) => memIssues(m).length), R = S.roster;
     const list = q.slice().sort((a, b) => b.days - a.days).slice(0, 3), worst = Math.max(...d.map((x) => x.days), 0);
-    return `<div class="bento"><section class="tile hot match s5 tall">${grain}${top("Committee")}<h1>${n ? "Waiting on you" : "All caught up"}</h1>${n ? `<p class="when">${plural(q.length, "application")}, ${plural(d.length, "document")}</p>` : ""}<div class="big"><b>${n}</b></div><div class="acts">${q.length ? `<a class="btn ink" href="#/applications/${list[0].id}">Review ${esc(list[0].name.split(" ")[0])}</a>` : ""}${d.length ? `<a class="btn" href="#/documents">Check documents</a>` : ""}</div></section>
-      <section class="tile s7">${top("Longest waiting", `<a href="#/applications" aria-label="All applications">${go45()}</a>`)}<div class="lines push">${list.map((a) => `<a href="#/applications/${a.id}"><span class="who">${face(a.name)}${esc(a.name)}</span><span>${ago(a.days)}</span></a>`).join("") || `<p class="empty">No applications waiting</p>`}</div></section>
+    return `<div class="bento"><section class="tile hot match s5 tall">${grain}${top("Committee")}<h1>${n ? "Waiting on you" : "All caught up"}</h1>${n ? `<p class="when">${plural(q.length, "EOI")}, ${plural(d.length, "document")}</p>` : ""}<div class="big"><b>${n}</b></div><div class="acts">${q.length ? `<a class="btn ink" href="#/applications/${list[0].id}">Review ${esc(list[0].name.split(" ")[0])}</a>` : ""}${d.length ? `<a class="btn" href="#/documents">Check documents</a>` : ""}</div></section>
+      <section class="tile s7">${top("Longest waiting", `<a href="#/applications" aria-label="All EOIs">${go45()}</a>`)}<div class="lines push">${list.map((a) => `<a href="#/applications/${a.id}"><span class="who">${face(a.name)}${esc(a.name)}</span><span>${ago(a.days)}</span></a>`).join("") || `<p class="empty">No EOIs waiting</p>`}</div></section>
       <a class="tile sand s4 half" href="#/training">${top("Training", go45())}${arc(all.map((m) => (m.stats[2] ? "miss" : "on")).sort().reverse(), fig(`${Math.round((sum(1) / sum(0)) * 100)}%`))}<p style="margin-top:16px;text-align:center;font-weight:500">${sum(2)} overdue</p></a>
       <a class="tile s3 half" href="#/documents">${top("Documents", go45())}<div class="push">${beside("papers", `${fig(d.length)}<p style="margin-top:10px">${d.length ? `Oldest ${ago(worst).toLowerCase()}` : "All checked"}</p>`)}</div></a>
       <section class="tile s7">${top("Umpires", `<a href="#/members" aria-label="All members">${go45()}</a>`)}<div class="push">${fig(R.field + R.boundary + R.goal)}<div class="split-bar">${["field", "boundary", "goal"].map((k) => `<a href="#/members" data-ui="mem=${k}" style="--n:${R[k]}"><i></i><span><b>${R[k]}</b>${cap(k)}</span></a>`).join("")}</div></div></section>
@@ -230,7 +230,7 @@
   // ---------- prospective ----------
   function viewApplication() {
     const A = S.application, gone = A.status === "withdrawn";
-    return title("Application", `<span class="tag">${gone ? "Withdrawn" : "Sent " + ago(A.submitted_days).toLowerCase()}</span>`) + `<dl class="qa">${A.answers.map((q) => `<div><dt>${esc(q[0])}</dt><dd>${esc(q[1])}</dd></div>`).join("")}</dl><div class="acts" style="margin-top:24px">${gone ? `<button class="btn main" data-withdraw="under_review">Send it again</button>` : `<button class="btn" data-withdraw="withdrawn">Withdraw</button>`}</div>`;
+    return title("Expression of interest", `<span class="tag">${gone ? "Withdrawn" : "Sent " + ago(A.submitted_days).toLowerCase()}</span>`) + `<dl class="qa">${A.answers.map((q) => `<div><dt>${esc(q[0])}</dt><dd>${esc(q[1])}</dd></div>`).join("")}</dl><div class="acts" style="margin-top:24px">${gone ? `<button class="btn main" data-withdraw="under_review">Send it again</button>` : `<button class="btn" data-withdraw="withdrawn">Withdraw</button>`}</div>`;
   }
   const viewSteps = () => title("First steps", `<span class="tag num">${S.onboarding.filter((o) => o.done).length} of ${S.onboarding.length}</span>`) + checks(S.onboarding, "steps");
 
@@ -355,7 +355,7 @@
   }
   // Puts a visiting umpire's answers in front of the committee and fills in their profile.
   async function handIn(answers, name) {
-    const app = await Hub.submitApplication(answers);
+    const app = await Hub.submitApplication(answers); Hub.welcome();
     const known = !!PORTS[answers.state];
     const row = await Hub.saveProfile({ full_name: name || null, preferred_name: (name || "").split(" ")[0] || null, state: known ? answers.state : null, city: known ? null : answers.state, country: known ? "Australia" : null, home_club: answers.league || null, disciplines: answers.disciplines });
     return { app, row };
@@ -427,7 +427,7 @@
       act = `<label class="field"><span>Message to ${esc(first)}${ok ? " (optional)" : ""}</span><textarea id="msg" rows="3" ${decideError ? 'aria-invalid="true" aria-describedby="msg-e"' : ""}></textarea></label>${decideError ? `<p class="err" id="msg-e" role="alert" style="margin-top:8px">${esc(decideError)}</p>` : ""}<div class="acts" style="margin-top:12px"><button class="btn ${ok ? "main" : "ink"}" data-confirm>${ok ? "Approve" : "Decline"} ${esc(first)}</button><button class="btn text" data-cancel>Cancel</button></div>`;
     } else if (cur && waiting(cur)) act = `<div class="acts"><button class="btn main" data-decide="approve">Approve</button><button class="btn" data-decide="decline">Decline</button></div>`;
     else if (cur) act = cur.status === "withdrawn" ? `<div class="said" style="margin:0"><b>Withdrawn by ${esc(first)}</b></div>` : `<div class="said" style="margin:0"><b>${STATUS[cur.status]} ${ago(cur.decided_days).toLowerCase()} by ${esc(cur.decided_by)}</b>${esc(cur.decision_message || "No message was sent")}</div>`;
-    return title("Applications", seg("apps", [["waiting", "Waiting", sets.waiting.length], ["visiting", "Nationals", S.applications.filter((a) => a.track).length], ["decided", "Decided"]])) + (appsError ? `<p class="said" role="status" style="margin:0 0 24px">${esc(appsError)}</p>` : "") + (ui.apps === "visiting" ? stageBoard(list) : "") +
+    return title("Expressions of interest", seg("apps", [["waiting", "Waiting", sets.waiting.length], ["visiting", "Nationals", S.applications.filter((a) => a.track).length], ["decided", "Decided"]])) + (appsError ? `<p class="said" role="status" style="margin:0 0 24px">${esc(appsError)}</p>` : "") + (ui.apps === "visiting" ? stageBoard(list) : "") +
       `<div class="inbox ${id ? "picked" : ""}"><div class="rows list">${list.map((a) => `<a href="#/applications/${a.id}" ${cur && a.id === cur.id ? 'aria-current="true"' : ""}>${face(a.name)}<span class="grow"><b>${esc(a.name)}</b><span class="sub">${ui.apps === "visiting" ? stageName(a) : a.track ? "Nationals 2027" : esc(a.where)}</span></span>${ui.apps === "visiting" ? (a.stage === 3 ? `<span class="tag ok">${icon("check", "sm")}<span class="sr">Booked in</span></span>` : "") : `<span class="sub">${waiting(a) ? ago(a.days) : STATUS[a.status]}</span>`}</a>`).join("") || `<p class="empty">${ui.apps === "waiting" ? "Nothing waiting" : ui.apps === "visiting" ? (ui.stage ? "Nobody here right now" : "No Visiting Umpires yet") : "No decisions yet"}</p>`}</div>
       ${cur ? `<article class="sheet-like"><a class="btn slim back" href="#/applications" style="margin-bottom:20px">${icon("chevron-left", "sm")} All</a><div class="person">${face(cur.name, "")}<div><h2>${esc(cur.name)}</h2><p>${esc(cur.where)}${cur.email ? `<br />${esc(cur.email)}` : ""}</p></div></div>${act}
         <dl class="qa" style="margin-top:24px">${cur.track ? `<div><dt>Coming to Nationals</dt><dd>${stageName(cur)}${cur.stage != null && cur.stage_days != null ? `<br /><span style="color:var(--ink-2);font-weight:400">Updated ${ago(cur.stage_days).toLowerCase()}</span>` : ""}</dd></div>` : ""}<div><dt>Wants to umpire</dt><dd>${esc(cur.wantsAll || cap(cur.wants))}</dd></div>${cur.track ? "" : `<div><dt>Home club</dt><dd>${esc(cur.club)}</dd></div>`}${cur.answers.filter((q) => !(cur.track && q[0] === "Umpires")).map((q) => `<div><dt>${esc(q[0])}</dt><dd>${esc(q[1])}</dd></div>`).join("")}</dl>
@@ -558,7 +558,7 @@
       const row = await Hub.profile();
       if (!row || !row.is_active) { Hub.forget(); mode = "gate"; gate.view = "in"; gate.notice = row ? "Your account is paused. Contact the committee to get back in." : "We couldn't find your profile. Contact the committee."; render(); return; }
       useProfile(row); role = LIVE_ROLE[row.role]; mode = "live";
-      if (role === "staff") await loadApplications().catch(() => { S.applications = []; appsLive = true; appsError = "Couldn't load applications. Reload to try again."; });
+      if (role === "staff") await loadApplications().catch(() => { S.applications = []; appsLive = true; appsError = "Couldn't load the EOIs. Reload to try again."; });
       if (row.role === "applicant") try {
         // A visiting Australian's answers ride along on the new account (or wait on this device) until first sign-in.
         let app = await Hub.application();
@@ -569,7 +569,7 @@
           }
         }
         if (app && app.answers && app.answers.track === "nationals-2027") {
-          role = "visitor"; S.visitStatus = app.status; S.visitStage = app.travel_stage; S.visitMessage = app.decision_message || "";
+          role = "visitor"; Hub.welcome(); S.visitStatus = app.status; S.visitStage = app.travel_stage; S.visitMessage = app.decision_message || "";
           S.visit = Object.assign({ state: "", league: "", disciplines: [], years: "", level: "", been: "", note: "" }, app.answers);
           const ticks = store.get("usafl.hub.visitDone") || []; S.visitSteps.forEach((s, i) => { s.done = i === 0 || ticks.includes(s.title); });
           visit = blankVisit(); store.set("usafl.hub.visit", null);
@@ -619,7 +619,7 @@
     const badge = role === "staff" ? { applications: S.queue.length, documents: S.docsWaiting.length } : {}, cur = r === "training" && role === "staff" ? "" : r;
     const links = NAV[role].map((n) => `<a href="#/${n[0]}" ${n[0] === cur ? 'aria-current="page"' : ""}>${icon(n[2])}<span>${n[1]}</span>${badge[n[0]] ? `<span class="count">${badge[n[0]]}</span>` : ""}</a>`).join("");
     const live = mode === "live", swap = !live || LIVE_ROLE[me.role] === "staff";
-    const bar = `<div class="sample">${live ? `<span>Your profile${appsLive ? " and Applications are" : " is"} live, the rest is sample data</span>` : `<span>Sample data</span>`}${swap ? `<label>Viewing as <select data-role aria-label="Viewing as">${Object.keys(ROLES).map((k) => `<option value="${k}" ${k === role ? "selected" : ""}>${ROLES[k]}</option>`).join("")}</select></label>` : ""}${live ? "" : "<button data-signin>Sign in</button>"}</div>`;
+    const bar = `<div class="sample">${live ? `<span>Your profile${appsLive ? " and EOIs are" : " is"} live, the rest is sample data</span>` : `<span>Sample data</span>`}${swap ? `<label>Viewing as <select data-role aria-label="Viewing as">${Object.keys(ROLES).map((k) => `<option value="${k}" ${k === role ? "selected" : ""}>${ROLES[k]}</option>`).join("")}</select></label>` : ""}${live ? "" : "<button data-signin>Sign in</button>"}</div>`;
     $("#top").innerHTML = `${bar}<div class="bar"><a class="mark" href="#/home"><img src="icons/icon-192.png" alt="" /><span>USAFL Umpires Hub</span></a><nav class="links" aria-label="Main">${links}</nav><div class="tools"><a class="icon-btn" href="#/news" aria-label="News${unread() ? ", new post" : ""}" ${r === "news" ? 'aria-current="page"' : ""}>${icon("bell")}${unread() ? '<i class="dot"></i>' : ""}</a><a class="face" href="#/profile" aria-label="Profile">${esc(initials(S.profile.full_name))}</a></div></div>`;
     $("#tabs").innerHTML = links;
   }
@@ -698,7 +698,7 @@
       const [k, i] = b.dataset.check.split(":"), o = (k === "visit" ? S.visitSteps : S.onboarding)[+i]; if (k === "visit" && +i === 0) return;
       o.done = !o.done; if (k === "visit" && mode === "live") store.set("usafl.hub.visitDone", S.visitSteps.filter((s) => s.done).map((s) => s.title)); render(); const f = $(`[data-check="${k}:${i}"]`); if (f) f.focus({ preventScroll: true }); return;
     }
-    if ((b = on("[data-withdraw]"))) { const was = S.application.status; S.application.status = b.dataset.withdraw; render(); toast(b.dataset.withdraw === "withdrawn" ? "Application withdrawn" : "Application sent", () => { S.application.status = was; render(); }); return; }
+    if ((b = on("[data-withdraw]"))) { const was = S.application.status; S.application.status = b.dataset.withdraw; render(); toast(b.dataset.withdraw === "withdrawn" ? "EOI withdrawn" : "EOI sent", () => { S.application.status = was; render(); }); return; }
     if ((b = on("[data-save]"))) return saveProfile(b);
     // committee
     if (on("[data-write]")) return writeSheet();

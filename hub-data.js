@@ -142,7 +142,7 @@
         answers: [["League", "Sydney AFL"], ["Experience", "6 to 10 years"]], notes: [] },
       { id: "dana-okafor", name: "Dana Okafor", where: "Houston, TX", wants: "boundary", days: 24, status: "approved", club: "Houston Lonestars", decided_days: 16, decided_by: "Jo Mercer", decision_message: "Welcome aboard, Dana. Your regional coach will be in touch this week.",
         answers: [["Have you umpired before?", "One season of boundary at local level."], ["Which disciplines interest you?", "Boundary."]], notes: [] },
-      { id: "alex-pruitt", name: "Alex Pruitt", where: "Portland, OR", wants: "field", days: 31, status: "declined", club: "None", decided_days: 20, decided_by: "Jo Mercer", decision_message: "Thanks for applying. We need umpires who can commit to at least four game days a season. Please apply again when your schedule opens up.",
+      { id: "alex-pruitt", name: "Alex Pruitt", where: "Portland, OR", wants: "field", days: 31, status: "declined", club: "None", decided_days: 20, decided_by: "Jo Mercer", decision_message: "Thanks for registering your interest. We need umpires who can commit to at least four game days a season. Please apply again when your schedule opens up.",
         answers: [["Have you umpired before?", "No."], ["Where can you travel?", "I can only do one weekend this year."]], notes: [] },
     ],
     get queue() { return this.applications.filter((a) => a.status === "submitted" || a.status === "under_review"); },
