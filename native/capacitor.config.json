@@ -1,0 +1,7 @@
+{
+  "appId": "com.usaflumpires.hub",
+  "appName": "USAFL Umpires",
+  "webDir": "www",
+  "backgroundColor": "#eae9e4",
+  "ios": { "contentInset": "never" }
+}

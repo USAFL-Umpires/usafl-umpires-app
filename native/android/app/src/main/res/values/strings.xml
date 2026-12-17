@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">USAFL Umpires</string>
+    <string name="title_activity_main">USAFL Umpires</string>
+    <string name="package_name">com.usaflumpires.hub</string>
+    <string name="custom_url_scheme">com.usaflumpires.hub</string>
+</resources>

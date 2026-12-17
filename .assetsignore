@@ -13,3 +13,4 @@ README.md
 vercel.json
 node_modules
 .dev.vars
+native

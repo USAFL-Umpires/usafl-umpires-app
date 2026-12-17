@@ -1,1405 +1,827 @@
-/* USAFL Umpires hub — dashboard shell + home for each role.
-   DESIGN PREVIEW: everything in SAMPLE below is made up. Each block is shaped like the
-   Supabase table it will come from (see supabase/migrations/0001_hub_core.sql), so wiring
-   live data later means replacing SAMPLE, not the views. */
+/* USAFL Umpires hub: every screen, for the website and the phone app (same files, see native/).
+   Live today: sign-in, the person's own profile, the Nationals 2027 sign-up and the committee's Applications.
+   Everything else reads the sample data in hub-data.js. */
 (function () {
   "use strict";
 
   // ---------- helpers ----------
-  const $ = (s, el = document) => el.querySelector(s);
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const DAY = 864e5;
-  const today = new Date();
-  const inDays = (n, h = 0, m = 0) => { const d = new Date(today.getTime() + n * DAY); d.setHours(h, m, 0, 0); return d; };
+  const { DATA: S, TRAINING } = window.HUB, { today, inDays, LADDER } = S, DAY = 864e5;
+  const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmt = (d, o) => new Intl.DateTimeFormat("en-US", o).format(d);
-  const dayMonth = (d) => fmt(d, { day: "numeric", month: "short" });
-  const monthYear = (d) => fmt(d, { month: "short", year: "numeric" });
-  const time = (d) => fmt(d, { hour: "numeric", minute: "2-digit" }).toLowerCase();
+  const dm = (d) => fmt(d, { day: "numeric", month: "short" }), full = (d) => fmt(d, { day: "numeric", month: "short", year: "numeric" }), my = (d) => fmt(d, { month: "short", year: "numeric" });
+  const time = (d) => fmt(d, { hour: "numeric", minute: "2-digit" }).toLowerCase(), wday = (d) => fmt(d, { weekday: "long" });
   const ago = (n) => (n === 0 ? "Today" : n === 1 ? "Yesterday" : n + " days ago");
-  const store = {
-    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
-  };
-
-  const ICONS = {
-    home: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
-    calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
-    award: '<circle cx="12" cy="9.5" r="5.5"/><path d="m8.8 14.2-1.3 6.3L12 18l4.5 2.5-1.3-6.3"/>',
-    shield: '<path d="M12 3.5 5 6v5.5c0 4.2 2.9 7.4 7 9 4.1-1.6 7-4.800 7-9V6z"/><path d="m9 12 2.2 2.2L15.2 10"/>',
-    book: '<path d="M12 6.5C10.300 5.200 8 4.800 4.500 5v13c3.500-.2 5.800.2 7.500 1.500 1.700-1.300 4-1.700 7.500-1.500V5C16 4.800 13.700 5.200 12 6.500zM12 6.500v13"/>',
-    flag: '<path d="M6 21V4M6 5h11l-2 3.500 2 3.500H6"/>',
-    megaphone: '<path d="M4 10v4a1 1 0 0 0 1 1h2l8 4V5L7 9H5a1 1 0 0 0-1 1zM18.500 9.500a4 4 0 0 1 0 5M8 15.500l1 4.500"/>',
-    user: '<circle cx="12" cy="8.500" r="4"/><path d="M4.500 20c1.200-3.500 4-5 7.500-5s6.300 1.500 7.500 5"/>',
-    users: '<circle cx="9" cy="9" r="3.500"/><path d="M2.500 19.500c.9-3 3.300-4.500 6.500-4.500s5.600 1.500 6.500 4.500M15.500 5.800a3.500 3.500 0 0 1 0 6.400M18 15.300c1.800.6 3 2 3.500 4.200"/>',
-    file: '<path d="M7 3.500h7l4 4V19.500a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/><path d="M13.500 3.500V8H18M9 13h6M9 16.500h4"/>',
-    list: '<path d="m4 6.500 1.500 1.500L8 5.500M4 12.500 5.500 14 8 11.500M4 18.500 5.500 20 8 17.500M11.500 7H20M11.500 13H20M11.500 19H20"/>',
-    inbox: '<path d="M4 13.500 6.500 5h11l2.500 8.500V18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13.500h4.500l1 2.500h5l1-2.500H20"/>',
-    out: '<path d="M8 16 16 8M9.500 8H16v6.500"/>',
-    next: '<path d="m9.500 6 6 6-6 6"/>',
-    check: '<path d="m5.500 12.500 4.200 4.200L18.500 8"/>',
-    pin: '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>',
-    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/>',
-    x: '<path d="m6.500 6.500 11 11M17.500 6.500l-11 11"/>',
-    dots: '<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
-    search: '<circle cx="11" cy="11" r="6"/><path d="m15.5 15.5 4 4"/>',
-    up: '<path d="M12 16V5M7.5 9.5 12 5l4.5 4.5M5 19.5h14"/>',
-    play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke-linejoin="round"/>',
-    pause: '<path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="2.6"/>',
-    muted: '<path d="M4.5 9.5v5h3.5l4.5 4v-13l-4.5 4zM16 9.5l4.5 5M20.5 9.5 16 14.5"/>',
-    sound: '<path d="M4.5 9.5v5h3.5l4.5 4v-13l-4.5 4zM16 9a4.500 4.500 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/>',
-    expand: '<path d="M9 4.500H4.500V9M15 4.500h4.500V9M9 19.500H4.500V15M15 19.500h4.500V15"/>',
-    moon: '<path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z"/>',
-  };
-  const icon = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
-
-  // ---------- sample data (stand-in for Supabase) ----------
-  const SAMPLE = {
-    profile: { preferred_name: "Sam", full_name: "Sam Carter", email: "sam.carter@example.com", phone: "", home_club: "Austin Crows", city: "Austin", state: "TX", disciplines: ["field", "boundary"], bio: "" },
-    // accreditations
-    accreditations: [
-      { discipline: "field", level: 2, of: 3, awarded_on: inDays(-250), expires_on: inDays(480), games: 14 },
-      { discipline: "boundary", level: 1, of: 3, awarded_on: inDays(-520), expires_on: inDays(210), games: 9 },
-    ],
-    accHistory: [
-      { discipline: "field", level: 2, awarded_on: inDays(-250), by: "Jo Mercer", notes: "Assessed over two games at the spring metro carnival." },
-      { discipline: "boundary", level: 1, awarded_on: inDays(-520), by: "Ravi Patel", notes: "" },
-      { discipline: "field", level: 1, awarded_on: inDays(-610), by: "Ravi Patel", notes: "First accreditation." },
-    ],
-    // compliance_requirements + member_compliance
-    compliance: [
-      { id: "rules", name: "Rules test", description: "The online Laws of the Game test.", status: "approved", completed: inDays(-200), renew_months: 12 },
-      { id: "background", name: "Background check", description: "A cleared background screening, uploaded as a PDF or photo.", status: "approved", completed: inDays(-310), renew_months: 24, requires_upload: true, file: "background-carter.pdf" },
-      { id: "concussion", name: "Concussion course", description: "The concussion awareness course certificate.", status: "approved", completed: inDays(-150), renew_months: 12, requires_upload: true, file: "concussion-2026.pdf" },
-      { id: "safesport", name: "SafeSport renewal", description: "This year's SafeSport refresher certificate.", status: "missing", due: inDays(27), renew_months: 12, requires_upload: true },
-    ],
-    gamesByMonth: [["Apr", 1], ["May", 3], ["Jun", 4], ["Jul", 3], ["Aug", 5], ["Sep", 2], ["Oct", 5]],
-    // learning_assignments + learning_modules
-    learning: [
-      { title: "Advantage and play on", summary: "When to hold the whistle, and how to signal it so players keep going.", discipline: "field", minutes: 25, due_on: inDays(5), done: 0.4 },
-      { title: "Holding the ball", summary: "Prior opportunity, genuine attempts and the calls that follow.", discipline: "field", minutes: 30, due_on: inDays(19), done: 0 },
-    ],
-    library: [
-      { title: "Boundary throw-ins", summary: "Technique, distance and where to stand.", discipline: "boundary", minutes: 15, done: true },
-      { title: "Positioning at stoppages", summary: "Where to set up for bounces, throw-ins and ball-ups.", discipline: "field", minutes: 20, done: true },
-      { title: "Goal Umpire signals", summary: "Goals, behinds, touched and out on the full.", discipline: "goal", minutes: 15, done: false },
-      { title: "Working as a team of three", summary: "Who watches what when the ball is in dispute.", discipline: null, minutes: 20, done: false },
-    ],
-    // learning_modules + learning_assignments, rolled up for staff
-    modules: [
-      { title: "Advantage and play on", discipline: "field", minutes: 25, assigned: 24, completed: 18, overdue: 3, published: true },
-      { title: "Holding the ball", discipline: "field", minutes: 30, assigned: 20, completed: 14, overdue: 3, published: true },
-      { title: "Boundary throw-ins", discipline: "boundary", minutes: 15, assigned: 12, completed: 9, overdue: 2, published: true },
-      { title: "Goal Umpire signals", discipline: "goal", minutes: 15, assigned: 6, completed: 3, overdue: 0, published: true },
-      { title: "Reading the play", discipline: "field", minutes: 35, assigned: 0, completed: 0, overdue: 0, published: false },
-    ],
-    // appointments + events
-    appointments: [
-      { starts_at: inDays(6, 10, 30), match: "Austin Crows v Denver Bulldogs", position: "field", venue: "Field 2", event: "Fall metro round 3", with: ["Jo Mercer", "Leo Brandt"] },
-      { starts_at: inDays(6, 13, 0), match: "Houston Lonestars v Dallas Dingoes", position: "boundary", venue: "Field 1", event: "Fall metro round 3", with: ["Ravi Patel", "Grace Liu"] },
-      { starts_at: inDays(13, 11, 0), match: "Austin Crows v Houston Lonestars", position: "field", venue: "Field 1", event: "Fall metro round 4", with: ["Hannah Ruiz", "Tyler Brooks"] },
-      { starts_at: inDays(27, 9, 0), match: "Preseason skills day", position: "coach", venue: "Zilker Park", event: "Umpire development" },
-    ],
-    pastGames: [
-      { starts_at: inDays(-29, 13, 30), match: "Division 2 grand final", position: "boundary", venue: "Field 3", event: "Nationals 2026" },
-      { starts_at: inDays(-29, 9, 0), match: "Division 3 semi final", position: "field", venue: "Field 5", event: "Nationals 2026" },
-      { starts_at: inDays(-30, 14, 0), match: "Division 2 pool game", position: "field", venue: "Field 2", event: "Nationals 2026" },
-      { starts_at: inDays(-30, 10, 0), match: "Women's Division 1 pool game", position: "boundary", venue: "Field 6", event: "Nationals 2026" },
-      { starts_at: inDays(-31, 11, 0), match: "Division 4 pool game", position: "field", venue: "Field 1", event: "Nationals 2026" },
-      { starts_at: inDays(-57, 12, 0), match: "Austin Crows v Dallas Dingoes", position: "field", venue: "Field 1", event: "Fall metro round 1" },
-    ],
-    // events
-    events: [
-      { name: "Fall metro round 3", starts_on: inDays(6), location: "Austin, TX", description: "Four games across two fields.", appointed: 9, published: true },
-      { name: "Fall metro round 4", starts_on: inDays(13), location: "Austin, TX", description: "Last round before the break.", appointed: 8, published: true },
-      { name: "Umpire development", starts_on: inDays(27), location: "Zilker Park, Austin, TX", description: "Preseason skills day for new and returning umpires.", appointed: 4, published: true },
-      { name: "2027 season launch", starts_on: inDays(75), location: "Online", description: "Rule changes, the season calendar and questions for the committee.", appointed: 0, published: true },
-      { name: "Western regionals", starts_on: inDays(160), ends_on: inDays(161), location: "Sacramento, CA", description: "Two days, twelve teams.", appointed: 0, published: true },
-      { name: "Nationals 2027", starts_on: inDays(330), ends_on: inDays(332), location: "Venue to be confirmed", description: "", appointed: 0, published: false },
-    ],
-    // announcements (audience null = everyone; draft = published_at is null)
-    announcements: [
-      { title: "Preseason fitness testing dates", body: "Testing runs across three weekends in February. Pick the session closest to you.", days: 0, audience: "umpire", draft: true },
-      { title: "2027 season registrations open 1 December", body: "Renew before the new year to keep your accreditation active for preseason appointments.", days: 1, pinned: true },
-      { title: "New interpretation: stand rule", body: "The committee has published guidance on the stand rule, with video examples from Nationals.", days: 3 },
-      { title: "Nationals 2026 wrap-up", body: "Thanks to the 60 umpires who covered 124 games in Sarasota. Coach feedback goes out this week.", days: 9 },
-      { title: "Boundary clinic recordings are up", body: "Both sessions from October are now in Learning.", days: 16 },
-    ],
-    // applications (own) + onboarding_steps / onboarding_progress
-    application: { status: "under_review", submitted_days: 4, wants: "field",
-      answers: [["Have you umpired before?", "A season of junior soccer refereeing, a long time ago."], ["What's your footy background?", "Three seasons playing for the Austin Crows."], ["Which disciplines interest you?", "Field, and boundary while I learn."], ["Where can you travel?", "Texas, and one tournament a year further away."], ["Anything else we should know?", "I'm free most Saturdays."]] },
-    onboarding: [
-      { title: "Read the Laws of the Game summary", body: "About 20 minutes", done: true },
-      { title: "Watch “Your first game”", body: "A 12 minute walkthrough from a senior umpire", done: true },
-      { title: "Complete SafeSport training", body: "Required before you can be appointed", done: false },
-      { title: "Order your uniform", body: "Shirt, shorts, socks and whistle", done: false },
-      { title: "Meet your regional coach", body: "A short video call to plan your first games", done: false },
-    ],
-    // A visiting Australian's application answers (applications.answers, track "nationals-2027") and their to-do list.
-    visit: { track: "nationals-2027", state: "VIC", league: "Northern Football Netball League", disciplines: ["field"], years: "6 to 10 years", level: "Community seniors", been: "First time", heard: "A mate or another umpire", note: "" },
-    visitStatus: "submitted",
-    visitSteps: [
-      { title: "Make your profile", body: "Done. That's the pass you're looking at.", done: true },
-      { title: "Send your accreditation record", body: "A letter or screenshot from your league or state umpiring body", done: false },
-      { title: "Tell us your dates", body: "When you land and when you fly out. Games run 15\u201317 October", done: false },
-      { title: "Check your US entry requirements", body: "ESTA or visa: find out what applies to you before you book", done: false },
-      { title: "Book flights to Cincinnati (CVG)", body: "Wait until the committee confirms your spot", done: false },
-      { title: "Sort accommodation", body: "The committee shares the umpire hotel once it's booked", done: false },
-      { title: "Complete SafeSport training", body: "Required before you can be appointed to a game in the US", done: false },
-      { title: "Read the USAFL rule differences", body: "What changes from the game at home", done: false },
-    ],
-    // staff views
-    roster: { field: 34, boundary: 17, goal: 12 },
-    // profiles + accreditations + member_compliance, one line per member
-    members: [
-      ["Jo Mercer", "Austin Crows", "Austin, TX", "admin", { field: 3 }, "aaaa", 9, 21],
-      ["Ravi Patel", "Denver Bulldogs", "Denver, CO", "coach", { field: 3, boundary: 2 }, "aaaa", 9, 18],
-      ["Dana Okafor", "Houston Lonestars", "Houston, TX", "umpire", { boundary: 1 }, "aaap", 30, 4],
-      ["Leo Brandt", "Austin Crows", "Austin, TX", "umpire", { field: 2, goal: 1 }, "apaa", 9, 15],
-      ["Hannah Ruiz", "Dallas Dingoes", "Dallas, TX", "umpire", { field: 1 }, "aaap", 30, 7],
-      ["Chris Vale", "Minnesota Freeze", "Minneapolis, MN", "umpire", { boundary: 2 }, "apaa", 44, 10],
-      ["Mei Tanaka", "Seattle Grizzlies", "Seattle, WA", "umpire", { field: 2 }, "aaap", 30, 12],
-      ["Owen Hartley", "Nashville Kangaroos", "Nashville, TN", "umpire", { goal: 2 }, "aaap", 58, 8],
-      ["Ben Calloway", "Sacramento Suns", "Sacramento, CA", "umpire", { field: 1, boundary: 1 }, "amaa", 72, 5],
-      ["Grace Liu", "Austin Crows", "Austin, TX", "umpire", { goal: 2 }, "aaaa", 9, 16],
-      ["Tyler Brooks", "Houston Lonestars", "Houston, TX", "umpire", { goal: 1, field: 1 }, "aaaa", 30, 9],
-      ["Nadia Haddad", "Portland Steelheads", "Portland, OR", "umpire", { boundary: 2 }, "aaaa", 30, 13, 17],
-    ].map((m) => ({ id: m[0].toLowerCase().replace(" ", "-"), name: m[0], club: m[1], where: m[2], role: m[3], acc: m[4], comp: m[5], last: m[6], games: m[7], expiring: m[8] || 0, email: m[0].toLowerCase().replace(" ", ".") + "@example.com", assigned: [] })),
-    // applications + profiles + staff_notes. The questions are placeholders until the real form is in.
-    applications: [
-      { id: "priya-nair", name: "Priya Nair", where: "Denver, CO", wants: "field", days: 9, status: "under_review", club: "Denver Bulldogs",
-        answers: [["Have you umpired before?", "Two seasons of metro footy in Denver, mostly field, plus a handful of boundary games."], ["What's your footy background?", "Played four seasons for the Lady Bulldogs before a knee injury. I'd like to stay in the game."], ["Which disciplines interest you?", "Field first, boundary if you're short."], ["Where can you travel?", "Anywhere in the Mountain West, and Nationals."], ["Anything else we should know?", "I already hold a current SafeSport certificate through my day job as a PE teacher."]],
-        notes: [{ author: "Jo Mercer", days: 3, body: "Spoke to the Denver coach. Reliable, good game sense. Keen to see her at the preseason skills day." }] },
-      { id: "tom-whitlock", name: "Tom Whitlock", where: "Melbourne, VIC, moving to Seattle", wants: "field", days: 5, status: "under_review", club: "None yet",
-        answers: [["Have you umpired before?", "Eight years in the Northern Football Netball League in Melbourne, senior field panel for the last three."], ["What's your footy background?", "Junior footy to under 18s, then straight into umpiring."], ["Which disciplines interest you?", "Field. Happy to coach newer umpires too."], ["Where can you travel?", "Moving to Seattle in January. West coast is easy, east coast with notice."], ["Anything else we should know?", "I can send my AFL Victoria accreditation record and a reference from my umpiring coach."]],
-        notes: [] },
-      { id: "jess-tran", name: "Jess Tran", where: "VIC, Australia", wants: "boundary", wantsAll: "Boundary, Goal", days: 3, status: "submitted", club: "Geelong & District FL", track: "nationals-2027",
-        answers: [["Home state", "Victoria"], ["League", "Geelong & District FL"], ["Umpires", "Boundary, Goal"], ["Experience", "3 to 5 years"], ["Highest level", "Community seniors"], ["USAFL Nationals", "First time"], ["Heard about us from", "My league or umpiring group"], ["Anything else", "Travelling with a mate who umpires field."]],
-        notes: [] },
-      { id: "marcus-bell", name: "Marcus Bell", where: "Nashville, TN", wants: "goal", days: 2, status: "submitted", club: "Nashville Kangaroos",
-        answers: [["Have you umpired before?", "No. I've run the scoreboard and timekeeping for Nashville for two years."], ["What's your footy background?", "Found the sport through a friend in 2023. Never played, love watching."], ["Which disciplines interest you?", "Goal umpiring."], ["Where can you travel?", "Home games and anything within a day's drive."], ["Anything else we should know?", "Nothing to add."]],
-        notes: [] },
-      { id: "erin-kowalski", name: "Erin Kowalski", where: "Minneapolis, MN", wants: "boundary", days: 1, status: "submitted", club: "Minnesota Freeze",
-        answers: [["Have you umpired before?", "I referee high school soccer, eleven years."], ["What's your footy background?", "My partner plays for the Freeze, so I've watched a lot of it."], ["Which disciplines interest you?", "Boundary to start. I'd like to work towards field."], ["Where can you travel?", "Midwest tournaments and Nationals."], ["Anything else we should know?", "I run about 40 km a week, so fitness won't be the problem."]],
-        notes: [] },
-      { id: "dana-okafor", name: "Dana Okafor", where: "Houston, TX", wants: "boundary", days: 24, status: "approved", club: "Houston Lonestars", decided_days: 16, decided_by: "Jo Mercer", decision_message: "Welcome aboard, Dana. Your regional coach will be in touch this week.",
-        answers: [["Have you umpired before?", "One season of boundary at local level."], ["Which disciplines interest you?", "Boundary."]], notes: [] },
-      { id: "alex-pruitt", name: "Alex Pruitt", where: "Portland, OR", wants: "field", days: 31, status: "declined", club: "None", decided_days: 20, decided_by: "Jo Mercer", decision_message: "Thanks for applying. We need umpires who can commit to at least four game days a season. Please apply again when your schedule opens up.",
-        answers: [["Have you umpired before?", "No."], ["Where can you travel?", "I can only do one weekend this year."]], notes: [] },
-    ],
-    get queue() { return this.applications.filter(isWaiting); },
-    // member_compliance + compliance_requirements + profiles (files live in the compliance-evidence bucket)
-    evidence: [
-      { id: "d1", name: "Dana Okafor", item: "SafeSport certificate", file: "safesport-okafor.pdf", days: 6, completed: inDays(-8), renew_months: 12, status: "pending_review" },
-      { id: "d2", name: "Leo Brandt", item: "Background check", file: "ncsi-clearance.pdf", days: 4, completed: inDays(-11), renew_months: 24, status: "pending_review" },
-      { id: "d3", name: "Hannah Ruiz", item: "SafeSport certificate", file: "IMG_2291.jpg", days: 2, completed: inDays(-3), renew_months: 12, status: "pending_review" },
-      { id: "d4", name: "Chris Vale", item: "Background check", file: "background-vale.pdf", days: 1, completed: inDays(-20), renew_months: 24, status: "pending_review" },
-      { id: "d5", name: "Mei Tanaka", item: "SafeSport certificate", file: "SafeSport_Refresher.pdf", days: 1, completed: inDays(-1), renew_months: 12, status: "pending_review" },
-      { id: "d6", name: "Owen Hartley", item: "SafeSport certificate", file: "certificate.png", days: 0, completed: inDays(-400), renew_months: 12, status: "pending_review" },
-      { id: "d7", name: "Priya Nair", item: "SafeSport certificate", file: "safesport-2026.pdf", days: 12, completed: inDays(-30), renew_months: 12, status: "approved", reviewed_days: 10 },
-      { id: "d8", name: "Ben Calloway", item: "Background check", file: "scan0003.jpg", days: 15, completed: inDays(-16), renew_months: 24, status: "rejected", reviewed_days: 13 },
-    ],
-    get docsWaiting() { return this.evidence.filter((e) => e.status === "pending_review"); },
-    signupsByMonth: [["Jun", 2], ["Jul", 1], ["Aug", 4], ["Sep", 3], ["Oct", 6], ["Nov", 5]],
-  };
-
-  function isWaiting(a) { return a.status === "submitted" || a.status === "under_review"; }
-  const STATUS = { submitted: "New", under_review: "In review", approved: "Approved", declined: "Declined", withdrawn: "Withdrawn" };
+  const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : ""), plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const plus = (d, months) => { const x = new Date(d); x.setMonth(x.getMonth() + months); return x; };
+  const daysTo = (d) => Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(today).setHours(0, 0, 0, 0)) / DAY);
+  const daysSince = (iso) => Math.max(0, Math.floor((Date.now() - new Date(iso)) / DAY));
   const initials = (n) => n.trim().split(/\s+/).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+  const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+  const icon = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${window.HUB_ICONS[n]}</svg>`;
+  const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  // Emailed links always open the website: the app signs in with the code from the same email.
+  const BACK = NATIVE ? "https://usaflumpires.com/" : location.origin + location.pathname;
+  // Store links go here once the apps are approved; "Get the app" stays hidden until then.
+  const APP_LINKS = { ios: "", android: "" };
 
-  const ROLES = {
-    applicant: { label: "Prospective", title: "Prospective Umpire" },
-    visitor: { label: "Visiting", title: "Visiting Umpire, Nationals 2027" },
-    umpire: { label: "Umpire", title: "Field and Boundary Umpire" },
-    staff: { label: "Committee", title: "Committee Admin" },
-  };
+  // ---------- who is looking ----------
+  const ROLES = { umpire: "Umpire", visitor: "Visiting Umpire", applicant: "Prospective Umpire", staff: "Committee" };
   const NAV = {
-    visitor: [["home", "Home", "home"], ["trip", "Your trip", "flag"], ["ready", "Before you fly", "list"], ["announcements", "Announcements", "megaphone"], null, ["profile", "Profile", "user"]],
-    applicant: [["home", "Home", "home"], ["application", "Application", "file"], ["getting-started", "Getting started", "list"], ["announcements", "Announcements", "megaphone"], null, ["profile", "Profile", "user"]],
-    umpire: [["home", "Home", "home"], ["appointments", "Appointments", "calendar"], ["accreditation", "Accreditation", "award"], ["compliance", "Compliance", "shield", 1], ["learning", "Learning", "book", 2], ["events", "Events", "flag"], ["announcements", "Announcements", "megaphone"], null, ["profile", "Profile", "user"]],
-    staff: [["home", "Home", "home"], ["applications", "Applications", "inbox", 5], ["members", "Members", "users"], ["compliance", "Documents", "shield", 6], ["learning", "Learning", "book"], ["events", "Events", "flag"], ["announcements", "Announcements", "megaphone"], null, ["profile", "Profile", "user"]],
+    umpire: [["home", "Home", "house"], ["games", "Games", "calendar"], ["training", "Training", "graduation-cap"], ["accreditation", "Accreditation", "award"]],
+    visitor: [["home", "Home", "ticket"], ["checklist", "Checklist", "list-checks"], ["trip", "Trip", "plane"]],
+    applicant: [["home", "Home", "house"], ["application", "My EOI", "file-text"], ["training", "Training", "graduation-cap"], ["steps", "First steps", "list-checks"]],
+    staff: [["home", "Home", "house"], ["applications", "Nationals 2027", "plane"], ["documents", "Documents", "shield-check"], ["members", "Members", "users"]],
   };
-  const STUBS = {
-    trip: "Your pass, your answers and where your spot is up to.",
-    ready: "Everything to sort out before you fly to Cincinnati.",
-    application: "Your answers, where the application is up to, and the committee's decision when it lands.",
-    "getting-started": "The full getting-started guide, one step at a time, with links to each course and form.",
-    appointments: "Every game you're appointed to, by event, with field, time and who you're umpiring with.",
-    accreditation: "Your level in each discipline, when it was awarded and when it needs renewing.",
-    compliance: "Each requirement, its due date, and where to upload the certificate.",
-    learning: "Modules your coach has assigned, plus the library to work through at your own pace.",
-    events: "The season calendar: metro rounds, regionals, clinics and Nationals.",
-    announcements: "Everything the committee has sent, newest first.",
-    applications: "The review queue: read an application, add notes, approve or decline.",
-    members: "The full roster with role, disciplines, accreditation and compliance at a glance.",
-    profile: "Your contact details, home club and disciplines.",
-  };
-
   let role = ROLES[store.get("usafl.hub.previewRole")] ? store.get("usafl.hub.previewRole") : "umpire";
-  // "gate" = sign-in screen, "loading" = fetching the profile, "live" = signed in, "preview" = sample data only.
-  let mode = "gate", me = null;
-  const gate = { sent: "", error: "", notice: "", busy: false };
+  let mode = "gate", me = null; // gate = signed out, loading, live = signed in, preview = sample data only
   const LIVE_ROLE = { applicant: "applicant", umpire: "umpire", coach: "staff", admin: "staff" };
+  // view: in, join, forgot, mail (an email is on its way; `mail` says which) or new (choosing a password after a reset link)
+  const gate = { view: "in", email: "", mail: "", error: "", notice: "", busy: false };
   function roleTitle() {
-    if (mode !== "live" || (role !== LIVE_ROLE[me.role] && role !== "visitor")) return ROLES[role].title;
-    if (me.role === "admin") return "Committee Admin";
-    if (me.role === "coach") return "Umpire Coach";
-    if (me.role === "applicant") return role === "visitor" ? ROLES.visitor.title : "Prospective Umpire";
-    const d = SAMPLE.profile.disciplines.filter((x) => x !== "coach");
+    if (mode === "live" && role === LIVE_ROLE[me.role]) { if (me.role === "admin") return "Committee Admin"; if (me.role === "coach") return "Umpire Coach"; }
+    if (role === "staff") return "Committee Admin";
+    if (role !== "umpire") return ROLES[role];
+    const d = S.profile.disciplines.filter((x) => x !== "coach");
     return d.length ? d.map(cap).join(" and ") + " Umpire" : "Umpire";
   }
-  // The signed-in person's own row replaces the sample profile; nothing else is live yet.
   function useProfile(row) {
-    me = row;
-    const name = row.full_name || row.email.split("@")[0];
-    SAMPLE.profile = { full_name: name, preferred_name: row.preferred_name || name.split(" ")[0], email: row.email, phone: row.phone || "", city: row.city || "", state: row.state || "", home_club: row.home_club || "", disciplines: row.disciplines || [], bio: row.bio || "" };
+    me = row; const name = row.full_name || row.email.split("@")[0];
+    S.profile = { full_name: name, preferred_name: row.preferred_name || name.split(" ")[0], email: row.email, phone: row.phone || "", city: row.city || "", state: row.state || "", home_club: row.home_club || "", disciplines: row.disciplines || [], bio: row.bio || "", avatar_path: row.avatar_path || "", photo: Hub.photoUrl(row.avatar_path) };
   }
-  let firstPaint = true;
-  const parts = () => location.hash.replace(/^#\/?/, "").split("/");
-  const route = () => parts()[0] || "home";
-  let appFilter = "waiting", deciding = null, decideError = "";
+  const parts = () => location.hash.replace(/^#\/?/, "").split("/"), route = () => parts()[0] || "home";
+  const ui = { games: "upcoming", train: "all", apps: "waiting", stage: "", disc: "", find: "", docs: "waiting", mem: "all", q: "" };
 
-  // ---------- small view parts ----------
-  const pips = (states) => `<div class="pips">${states.map((s) => `<i class="${s}"></i>`).join("")}</div>`;
-  const bars = (pairs) => {
-    const max = Math.max(...pairs.map((p) => p[1]));
-    return `<div class="bars" role="img" aria-label="${esc(pairs.map((p) => p[0] + " " + p[1]).join(", "))}">${pairs.map((p, i) => `<i class="${i === pairs.length - 1 ? "now" : ""}" style="height:${Math.round((p[1] / max) * 100)}%"></i>`).join("")}</div>`;
-  };
-  const meter = (f) => `<div class="meter"><i style="width:${Math.round(f * 100)}%"></i></div>`;
-  const stat = (s) => `
-    <a class="stat ${s.tone || ""}" href="#/${s.to}">
-      <div class="stat-top"><span>${esc(s.name)}</span>${icon("out", "sm")}</div>
-      <div class="stat-val">${esc(s.val)}</div>
-      <div class="stat-unit">${esc(s.unit)}</div>
-      <div class="stat-viz">${s.viz || ""}</div>
-      <div class="stat-foot">${s.foot}</div>
-    </a>`;
-  const panel = (title, to, body, cls = "") => `
-    <section class="panel ${cls}">
-      <div class="panel-top"><h2>${esc(title)}</h2>${to ? `<a href="#/${to}">See all ${icon("next", "sm")}</a>` : ""}</div>
-      ${body}
-    </section>`;
-  const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
+  // ---------- small parts ----------
+  const title = (t, side = "") => `<div class="title"><h1>${esc(t)}</h1>${side}</div>`;
+  const seg = (key, opts) => `<div class="seg" role="group" aria-label="Show">${opts.map((o) => `<button data-ui="${key}=${o[0]}" aria-pressed="${o[0] === ui[key]}">${o[1]}${o[2] != null ? `<span class="n">${o[2]}</span>` : ""}</button>`).join("")}</div>`;
+  // Club badge on a white disc, so every logo reads on any colour. Unknown clubs get initials.
+  const club = (n) => `<span class="club">${S.CLUBS[n] ? `<img src="img/clubs/${S.CLUBS[n]}.webp" alt="" />` : esc(initials(n))}</span>`;
+  const clubs = (a) => (a.home ? `<span class="clubs" aria-hidden="true">${club(a.home)}${club(a.away)}</span>` : "");
+  // Dots that grow towards the corner of the orange card: the same dots the globe is drawn with.
+  const grain = (() => { let c = ""; for (let y = 0; y < 18; y++) for (let x = 0; x < 18; x++) { const k = 1 - Math.hypot(17 - x, 17 - y) / 17; if (k > 0.06) c += `<circle cx="${x * 18 + 9}" cy="${y * 18 + 9}" r="${(k * 7.4).toFixed(1)}"/>`; } return `<svg class="grain" viewBox="0 0 324 324" aria-hidden="true">${c}</svg>`; })();
+  const line = (f, label) => `<div class="line" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(f * 100)}" aria-label="${esc(label)}"><i style="transform:scaleX(${f})"></i></div>`;
+  const face = (n, cls = "soft", photo = "") => photo ? `<span class="face ${cls} pic" aria-hidden="true"><img src="${esc(photo)}" alt="" /></span>` : `<span class="face ${cls}" aria-hidden="true">${esc(initials(n))}</span>`;
+  const dateBlock = (d) => `<span class="date"><b>${d.getDate()}</b><span>${fmt(d, { month: "short" })}</span></span>`;
+  const checks = (list, key) => `<div class="checks">${list.map((o) => `<button class="check" role="checkbox" aria-checked="${o.done}" data-check="${key}:${(key === "visit" ? S.visitSteps : S.onboarding).indexOf(o)}"><span class="box">${icon("check")}</span><span><b>${esc(o.title)}</b>${o.body && !o.done ? `<span class="sub">${esc(o.body)}</span>` : ""}</span></button>`).join("")}</div>`;
+  const game = (a) => (a.home ? `${a.home} v ${a.away}` : a.title);
 
-  // The ground. Three umpires work a game: field (centre), boundary (the line), goal (between the posts).
-  function ground(c) {
-    const call = (k, side, x, y, n) => {
-      const d = c[k];
-      const pos = side === "r" ? `left:${(x / 560) * 100}%` : `right:${((560 - x) / 560) * 100}%`;
-      return `<div class="callout ${side}" style="${pos};top:${((y - 9) / 520) * 100}%;--n:${n}">
-        <b>${esc(d.name)}</b>${d.num ? `<span class="num">${esc(d.num)}${d.unit ? `<small>${esc(d.unit)}</small>` : ""}</span>` : ""}<span>${esc(d.note)}</span></div>`;
-    };
-    const spot = (x, y, n, off) => `<circle class="spot" cx="${x}" cy="${y}" r="9" style="--n:${n}"/><circle class="spot-core ${off ? "off" : ""}" cx="${x}" cy="${y}" r="3.500" style="--n:${n}"/>`;
-    return `
-    <div class="ground ${firstPaint ? "animate" : ""}">
-      <svg viewBox="0 0 560 520" role="img" aria-label="An Australian football ground showing where the Field, Boundary and Goal Umpires work">
-        <defs>
-          <linearGradient id="turf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--turf-a)"/><stop offset="1" stop-color="var(--turf-b)"/></linearGradient>
-          <clipPath id="oval"><ellipse cx="280" cy="262" rx="128" ry="196"/></clipPath>
-        </defs>
-        <ellipse class="turf" pathLength="1" cx="280" cy="262" rx="128" ry="196"/>
-        <g clip-path="url(#oval)">
-          <circle class="mark" pathLength="1" cx="280" cy="66" r="119"/>
-          <circle class="mark" pathLength="1" cx="280" cy="458" r="119"/>
-        </g>
-        <rect class="mark" pathLength="1" x="220.500" y="202.500" width="119" height="119"/>
-        <circle class="mark" pathLength="1" cx="280" cy="262" r="13"/>
-        <circle class="mark" pathLength="1" cx="280" cy="262" r="4.500"/>
-        <rect class="mark" pathLength="1" x="272.500" y="66" width="15" height="21"/>
-        <rect class="mark" pathLength="1" x="272.500" y="437" width="15" height="21"/>
-        <path class="post" d="M272.500 66V48M287.500 66V48M272.500 458v18M287.500 458v18"/>
-        <path class="post behind" d="M257.500 67.500V56M302.500 67.500V56M257.500 456.500V468M302.500 456.500V468"/>
-        <path class="lead" style="--n:0" d="M280 80 330 52h86"/>
-        <path class="lead" style="--n:1" d="M280 262 196 222h-56"/>
-        <path class="lead" style="--n:2" d="M397 340 418 352h6"/>
-        ${spot(280, 80, 0, c.goal.off)}${spot(280, 262, 1, c.field.off)}${spot(397, 340, 2, c.boundary.off)}
-      </svg>
-      ${call("goal", "r", 424, 52, 0)}${call("field", "l", 134, 222, 1)}${call("boundary", "r", 430, 352, 2)}
-    </div>`;
+  // ---------- training state (kept on this device until learning_assignments is connected) ----------
+  const trained = store.get("usafl.hub.training") || {}; // id -> { at: card index, done: bool }
+  const modState = (m) => { const t = trained[m.id] || {}; return { at: t.at || 0, done: t.done || (!!m.done && t.done !== false) }; };
+  const modPart = (m) => { const t = modState(m); return t.done ? 1 : t.at / m.cards.length; };
+  const modsFor = () => TRAINING.filter((m) => (role === "visitor" ? true : !m.visitor)).sort((a, b) => (role === "visitor" ? (b.visitor ? 1 : 0) - (a.visitor ? 1 : 0) : 0));
+  const nextMod = () => { const open = modsFor().filter((m) => !modState(m).done); return open.find((m) => modState(m).at) || open.sort((a, b) => (a.assigned || 9e15) - (b.assigned || 9e15))[0]; };
+
+  // ---------- home ----------
+  const top = (label, side = "") => `<div class="k"><span>${label}</span>${side}</div>`, go45 = () => `<span class="go-dot">${icon("arrow-right", "sm")}</span>`;
+  const fig = (n, small = "") => `<div class="fig"><span>${n}</span>${small ? `<small>${small}</small>` : ""}</div>`;
+  const reelTile = (cls, label = "What we've been up to") => `<button class="tile dark film-tile ${cls}" data-reel><div class="push" style="width:100%"><h2>${label}</h2><i class="play">${icon("play")}</i></div></button>`;
+  const art = window.HUB_ART, beside = (pic, html) => `<div class="beside"><div>${html}</div>${art(pic)}</div>`;
+  const dots = (list) => { const now = list.findIndex((x) => !x); return `<div class="dots" aria-hidden="true">${list.map((x, i) => `<i class="${x ? "on" : i === now ? "now" : ""}"></i>`).join("")}</div>`; };
+  // A half ring in equal parts: one part per requirement, orange where something is missing.
+  function arc(list, mid) {
+    const n = list.length, gap = n > 1 ? 14 : 0, span = (180 - gap * (n - 1)) / n, pt = (a) => { const r = ((180 - a) * Math.PI) / 180; return `${(100 + 90 * Math.cos(r)).toFixed(1)} ${(100 - 90 * Math.sin(r)).toFixed(1)}`; };
+    return `<div class="arc"><svg viewBox="0 0 200 108" aria-hidden="true">${list.map((k, i) => { const a = i * (span + gap); return `<path class="${k}" d="M${pt(a)} A90 90 0 0 1 ${pt(a + span)}" />`; }).join("")}</svg>${mid}</div>`;
   }
+  const steps = (lv) => `<div class="dots" role="img" aria-label="Level ${lv + 1} of 4">${LADDER.map((_, i) => `<i class="${i === lv ? "now" : i < lv ? "on" : ""}"></i>`).join("")}</div>`;
+  const trainTile = (cls) => { const m = nextMod(); return `<a class="tile ${cls}" href="${m ? "#/training/" + m.id : "#/training"}">${top("Training", go45())}<div class="push">${m ? `${beside("whistle", `<h2>${esc(m.title)}</h2><p style="margin-top:6px">${m.assigned && role === "umpire" ? `Due ${dm(m.assigned)}` : m.min + " min"}</p>`)}${dots(m.cards.map((_, i) => i < modState(m).at))}` : "<h2>All done</h2>"}</div></a>`; };
 
-  const visibleNews = () => SAMPLE.announcements.filter((a) => role === "staff" || (!a.draft && (!a.audience || a.audience === (role === "visitor" ? "applicant" : role))));
-  const announcements = () => panel("Announcements", "announcements", visibleNews().filter((a) => !a.draft).slice(0, 4).map((a) => `
-    <div class="row">
-      <div class="row-main"><b>${a.pinned ? `<span class="pin" title="Pinned">${icon("pin", "sm")}</span> ` : ""}${esc(a.title)}</b><span class="wrap2">${esc(a.body)}</span></div>
-      <div class="row-aside">${ago(a.days)}</div>
-    </div>`).join(""));
-
-  // ---------- home: the latest reel, in a custom player ----------
-  // media/reel.mp4 is a 720x1280 H.264 copy of the committee's reel (the 4K original stays off the site).
-  // Cloudflare's static hosting can't send part of a file, which iPhone/Safari need for video, so Apple
-  // devices get the same reel cut into short HLS segments (media/hls/), which they play from plain files.
-  // Plays muted on loop while it's on screen (not with reduced motion); tap for sound, scrub, or go full screen.
-  const reel = () => `
-    <figure class="reel" data-reel>
-      <video playsinline muted loop preload="metadata" poster="media/reel-poster.webp" aria-label="The latest USAFL umpiring reel"></video>
-      <button class="reel-hit" data-reel-act="toggle" aria-label="Play"></button>
-      <span class="reel-big" aria-hidden="true">${icon("play")}</span>
-      <div class="reel-bar">
-        <button data-reel-act="toggle" class="reel-btn" aria-label="Play">${icon("play", "sm")}</button>
-        <input class="reel-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek" />
-        <span class="reel-time">0:00</span>
-        <button data-reel-act="mute" class="reel-btn" aria-label="Turn sound on">${icon("muted", "sm")}</button>
-        <button data-reel-act="full" class="reel-btn" aria-label="Full screen">${icon("expand", "sm")}</button>
-      </div>
-    </figure>`;
-  // Folded away by default under "What we've been up to"; each viewer's open/closed choice is remembered.
-  let reelOpen = store.get("usafl.hub.reelOpen") === true;
-  const reelBox = () => `
-    <section class="reelbox ${reelOpen ? "open" : ""}">
-      <button class="reelbox-head" data-reelbox aria-expanded="${reelOpen}" aria-controls="reelbox-body">
-        <img class="reelbox-thumb" src="media/reel-poster.webp" alt="" />
-        <span class="reelbox-title"><small>Latest reel</small><b>What we've been up to</b></span>
-        <span class="reelbox-chev">${icon("next", "sm")}</span>
-      </button>
-      <div class="reelbox-body" id="reelbox-body" ${reelOpen ? "" : "hidden"}>${reel()}</div>
-    </section>`;
-  function toggleReelBox(btn) {
-    const box = btn.closest(".reelbox"), body = $(".reelbox-body", box);
-    reelOpen = !reelOpen; store.set("usafl.hub.reelOpen", reelOpen);
-    box.classList.toggle("open", reelOpen); btn.setAttribute("aria-expanded", reelOpen); body.hidden = !reelOpen;
-    if (reelOpen) { initReel(); const v = $("video", body); if (!matchMedia("(prefers-reduced-motion: reduce)").matches) v.play().catch(() => {}); }
-    else { const v = $("video", body); if (v) v.pause(); if (reelObs) { reelObs.disconnect(); reelObs = null; } }
-  }
-  let reelObs = null;
-  function initReel() {
-    if (reelObs) { reelObs.disconnect(); reelObs = null; }
-    const box = $("[data-reel]"); if (!box || box.closest("[hidden]")) return;
-    const v = $("video", box), seek = $(".reel-seek", box), tm = $(".reel-time", box);
-    const ua = navigator.userAgent, apple = /iPad|iPhone|iPod/.test(ua) || (/Safari/.test(ua) && !/Chrome|Chromium|Edg|Android/.test(ua)) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    if (!v.src) v.src = apple && v.canPlayType("application/vnd.apple.mpegurl") ? "media/hls/reel.m3u8" : "media/reel.mp4";
-    const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-    const sync = () => {
-      const playing = !v.paused;
-      box.classList.toggle("playing", playing);
-      box.querySelectorAll('[data-reel-act="toggle"]').forEach((b) => b.setAttribute("aria-label", playing ? "Pause" : "Play"));
-      $(".reel-btn[data-reel-act=toggle]", box).innerHTML = icon(playing ? "pause" : "play", "sm");
-      const m = $("[data-reel-act=mute]", box); m.innerHTML = icon(v.muted ? "muted" : "sound", "sm"); m.setAttribute("aria-label", v.muted ? "Turn sound on" : "Turn sound off");
-    };
-    const tick = () => { if (v.duration) { if (!box.classList.contains("seeking")) seek.value = Math.round((v.currentTime / v.duration) * 1000); seek.style.setProperty("--p", (v.currentTime / v.duration) * 100 + "%"); tm.textContent = mmss(v.currentTime); } };
-    ["play", "pause", "volumechange"].forEach((e) => v.addEventListener(e, sync));
-    v.addEventListener("timeupdate", tick); v.addEventListener("loadedmetadata", tick);
-    seek.addEventListener("input", () => { box.classList.add("seeking"); if (v.duration) { v.currentTime = (seek.value / 1000) * v.duration; tick(); } });
-    seek.addEventListener("change", () => box.classList.remove("seeking"));
-    box._userPaused = false;
-    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!calm && "IntersectionObserver" in window) {
-      reelObs = new IntersectionObserver(([en]) => { if (en.isIntersecting && en.intersectionRatio > 0.5 && !box._userPaused) v.play().catch(() => {}); else if (!en.isIntersecting || en.intersectionRatio < 0.2) v.pause(); }, { threshold: [0, 0.2, 0.5, 1] });
-      reelObs.observe(box);
-    }
-    sync();
-  }
-  function reelAct(btn) {
-    const box = btn.closest("[data-reel]"), v = $("video", box), act = btn.dataset.reelAct;
-    if (act === "toggle") { if (v.paused) { box._userPaused = false; v.play().catch(() => {}); } else { box._userPaused = true; v.pause(); } }
-    if (act === "mute") { v.muted = !v.muted; if (!v.muted && v.paused) { box._userPaused = false; v.play().catch(() => {}); } }
-    if (act === "full") { if (v.requestFullscreen) v.requestFullscreen().catch(() => {}); else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); }
-  }
-
-  // ---------- home, per role ----------
   function homeUmpire() {
-    const S = SAMPLE, next = S.appointments[0];
-    const due = S.compliance.filter((c) => c.status === "missing");
-    const done = S.compliance.filter((c) => c.status === "approved").length;
-    const gaps = profileGaps();
-    const field = S.accreditations[0], bnd = S.accreditations[1];
-    const games = S.gamesByMonth.reduce((n, p) => n + p[1], 0);
-    const mod = S.learning[0];
-    return {
-      sub: `${next ? `You're on the field ${fmt(next.starts_at, { weekday: "long" })} at ${time(next.starts_at)}.` : "You're not on any games yet."} ${due.length ? `${due[0].name} needs you before ${dayMonth(due[0].due)}.` : "Everything's up to date."}`,
-      callouts: {
-        goal: { name: "Goal", note: "Not accredited yet", off: true },
-        field: { name: "Field", num: "Level " + field.level, note: `${field.games} games this year` },
-        boundary: { name: "Boundary", num: "Level " + bnd.level, note: `${bnd.games} games this year` },
-      },
-      hero: "", note: "",
-      cards: [
-        { to: "accreditation", name: "Accreditation", tone: "good", val: "Level " + field.level, unit: "Field Umpire", viz: pips(Array.from({ length: field.of }, (_, i) => (i < field.level ? "on" : ""))), foot: `<span>Valid to ${monthYear(field.expires_on)}</span>` },
-        { to: "compliance", name: "Compliance", tone: due.length ? "due" : "good", val: `${done} of ${S.compliance.length}`, unit: "requirements complete", viz: pips(S.compliance.map((c) => (c.status === "approved" ? "on" : c.status === "missing" ? "wait" : ""))), foot: due.length ? `<span class="flag">${esc(due[0].name)} due ${dayMonth(due[0].due)}</span>` : done === S.compliance.length ? `<span class="ok">All current</span>` : `<span>With the committee</span>` },
-        { to: "appointments", name: "Games", val: games, unit: "umpired this year", viz: bars(S.gamesByMonth), foot: `<span>${S.gamesByMonth[0][0]}</span><span>${S.gamesByMonth[S.gamesByMonth.length - 1][0]}</span>` },
-        { to: "learning", name: "Learning", val: S.learning.length, unit: "modules to finish", viz: meter(mod.done), foot: `<span>${esc(mod.title)}</span><span>${fmt(mod.due_on, { weekday: "short" })}</span>` },
-        (() => { const ev = SAMPLE.events.filter((e) => e.published), nx = ev[0]; return { to: "events", name: "Events", val: ev.length, unit: "on the calendar", foot: nx ? `<span>Next: ${esc(nx.name)}</span><span>${dayMonth(nx.starts_on)}</span>` : `<span>Nothing posted yet</span>` }; })(),
-        { to: "profile", name: "Profile", tone: gaps.length ? "" : "good", val: profilePct() + "%", unit: "complete", viz: meter(profilePct() / 100), foot: gaps.length ? `<span>Add your ${esc(gaps[0])}</span>` : `<span class="ok">All filled in</span>` },
-      ].map(stat).join(""),
-      panels: panel("Coming up", "appointments", S.appointments.map((a, i) => `
-        <div class="row">
-          <div class="day ${i === 0 ? "next" : ""}"><small>${fmt(a.starts_at, { month: "short" })}</small><span class="num">${a.starts_at.getDate()}</span></div>
-          <div class="row-main"><b>${esc(a.match)}</b><span>${fmt(a.starts_at, { weekday: "short" })} ${time(a.starts_at)}, ${esc(a.venue)}, ${esc(a.event)}</span></div>
-          <span class="chip ${a.position}">${cap(a.position)}</span>
-        </div>`).join("") || `<p class="empty">No games yet. Your appointments show here as soon as the committee sets them.</p>`) + announcements(),
-    };
+    const a = S.appointments[0], ev = S.events.find((e) => e.published), when = a ? a.starts_at : ev && ev.starts_on, n = when ? Math.max(0, daysTo(when)) : 0;
+    const best = S.accreditations.slice().sort((x, y) => y.level - x.level)[0], due = S.compliance.find((c) => c.status === "missing"), ok = S.compliance.filter((c) => c.status === "approved").length;
+    const months = S.byMonth, hi = Math.max(...months), busy = months.indexOf(hi), name = (i) => fmt(new Date(2026, i, 1), { month: "short" });
+    const big = `<div class="big"><b>${n}</b><span>${n === 1 ? "day" : "days"}</span></div>`;
+    const hero = a ? `${top("Next game")}<div class="versus">${clubs(a)}${big}</div><h1 class="push">${esc(game(a))}</h1><p class="when">${fmt(a.starts_at, { weekday: "short" })} ${dm(a.starts_at)}, ${time(a.starts_at)}<br />${cap(a.position)} Umpire, ${esc(a.venue)}</p><div class="acts"><a class="btn ink" href="#/games/${a.id}" data-ui="games=upcoming">Game details</a><a class="btn" href="${ics(a)}" download="usafl-game.ics">${icon("calendar-plus", "sm")} Calendar</a></div>`
+      : ev ? `${top("Next tournament")}<h1>${esc(ev.name)}</h1><p class="when">${dm(ev.starts_on)}, ${esc(ev.location)}</p>${big}<div class="acts"><a class="btn ink" href="#/games" data-ui="games=season">See the season</a></div>`
+      : `${top("Next game")}<h1>Off-season</h1><p class="when">Nothing on the calendar yet</p><div class="acts push"><a class="btn ink" href="#/training">Go to training</a></div>`;
+    const soon = S.appointments.slice(1).map((g) => [g.starts_at, game(g), "upcoming", g]).concat(S.events.filter((e) => e.published && !S.appointments.some((g) => g.event === e.name) && (a || e !== ev)).map((e) => [e.starts_on, e.name, "season"])).sort((x, y) => x[0] - y[0]).slice(0, 3);
+    return `<div class="bento"><section class="tile hot match s5 tall">${grain}${hero}</section>
+      <a class="tile s7" href="#/games" data-ui="games=played">${top("Games this year", go45())}<div class="side-by">${fig(S.gamesThisYear)}<div class="chart" role="img" aria-label="${esc(`Busiest month ${name(busy)}, ${hi} games`)}">${months.map((v, i) => `<div class="${i === busy ? "on" : ""}" style="--b:${v ? Math.round((v / hi) * 92) + 12 : 8}px"><em>${v}</em><i></i>${name(i)[0]}</div>`).join("")}</div></div></a>
+      <a class="tile sand s4 half" href="#/accreditation">${top("Requirements", go45())}${arc(S.compliance.map((c) => (c.status === "approved" ? "on" : c.status === "missing" ? "miss" : "")).sort().reverse(), fig(`${ok}/${S.compliance.length}`))}${due ? `<p style="margin-top:16px;text-align:center;font-weight:500">${esc(due.name)} due ${dm(due.due)}</p>` : ""}</a>
+      <a class="tile s3 half" href="#/accreditation">${top(`${cap(best.discipline)} Umpire`, go45())}<div class="push">${beside("medal", `<h2>${esc(LADDER[best.level])}</h2>`)}${steps(best.level)}</div></a>
+      ${trainTile("s5")}
+      <section class="tile s4">${top("Coming up")}<div class="lines push">${soon.map((x) => `<a href="#/games" data-ui="games=${x[2]}"><span class="who">${x[3] ? clubs(x[3]) : ""}<span class="cut">${esc(x[1])}</span></span><span>${dm(x[0])}</span></a>`).join("") || `<p class="empty">Nothing else yet</p>`}</div></section>
+      ${reelTile("s3")}</div>`;
   }
-
+  const track = (list, at) => `<ol class="track">${list.map((t, i) => `<li class="${i < at ? "done" : i === at ? "now" : ""}"${i === at ? ' aria-current="step"' : ""}>${t}</li>`).join("")}</ol>`;
   function homeApplicant() {
-    const S = SAMPLE, order = ["draft", "submitted", "under_review", "approved"], names = ["Started", "Submitted", "With the committee", "Decision"];
-    const at = order.indexOf(S.application.status), gone = S.application.status === "withdrawn";
-    const left = S.onboarding.filter((o) => !o.done).length;
-    return {
-      sub: gone ? "You withdrew your application. You can send it again from the Application page." : `Your application is with the committee. While you wait, there ${left === 1 ? "is 1 step" : `are ${left} steps`} you can get done now.`,
-      callouts: {
-        goal: { name: "Goal Umpire", note: "Judges every score and signals it with the flags." },
-        field: { name: "Field Umpire", note: "Runs the game: bounces, marks, free kicks." },
-        boundary: { name: "Boundary Umpire", note: "Calls the ball out and throws it back in." },
-      },
-      hero: "", note: "",
-      cards: panel("Your application", "application", `
-        <ol class="steps">${names.map((n, i) => `<li class="${i < at ? "done" : i === at ? "now" : ""}"${i === at ? ' aria-current="step"' : ""}>${n}</li>`).join("")}</ol>`, "wide"),
-      panels: panel("Getting started", "getting-started", S.onboarding.map((o, i) => `
-        <button class="check" role="checkbox" aria-checked="${o.done}" data-step="${i}">
-          <span class="tick">${icon("check", "sm")}</span>
-          <span class="row-main"><b>${esc(o.title)}</b><span>${esc(o.body)}</span></span>
-        </button>`).join("")) + announcements(),
-    };
+    const A = S.application, gone = A.status === "withdrawn", next = S.onboarding.find((o) => !o.done), n = S.onboarding.filter((o) => o.done).length;
+    return `<div class="bento"><section class="tile hot match s5 tall">${grain}${top("Your expression of interest")}<h1>${gone ? "Withdrawn" : A.status === "approved" ? "You're in" : "With the committee"}</h1>${gone ? "" : `<p class="when">Sent ${ago(A.submitted_days).toLowerCase()}</p>`}<div class="push" style="position:relative;z-index:1">${gone ? "" : track(["Sent", "In review", "Decision"], ["submitted", "under_review", "approved"].indexOf(A.status))}<div class="acts"><a class="btn ink" href="#/application">${gone ? "Send it again" : "See your answers"}</a></div></div></section>
+      <a class="tile s7" href="#/steps">${top("First steps", go45())}<div class="push">${beside("list", `<h2>${next ? esc(next.title) : "All done"}</h2>`)}${dots(S.onboarding.map((o) => o.done))}<p class="num" style="margin-top:12px">${n} of ${S.onboarding.length}</p></div></a>
+      ${trainTile("sand s4")}${reelTile("s3 fill")}</div>`;
   }
-
+  function homeVisitor() {
+    const st = S.visitStatus, next = S.visitSteps.find((s) => !s.done), p = PORTS[S.visit.state];
+    return `<div class="bento"><div class="tile pass s5">${ticket(S.profile.full_name, S.visit, readiness())}</div>
+      <a class="tile globe-tile s7 tall" href="#/trip">${`<canvas id="trip-globe" data-r="0.44" data-cy="0.54" aria-hidden="true"></canvas>`}${top("Your trip", go45())}${p ? `<div class="odo"><b>${Math.round(tripGlobeKm(p)).toLocaleString("en-US")} km</b><span>from ${p.name}</span></div>` : ""}</a>
+      <a class="tile clay s5" href="#/checklist">${top("Next", go45())}<div class="push">${beside(next ? next.art || "list" : "plane", `<h2>${next ? esc(next.title) : "You're ready to go"}</h2>`)}</div></a>
+      <section class="tile sand s4 half">${top("Nationals 2027")}<div class="push">${beside("calendar", fig(daysTo(NATS.starts), "days"))}</div></section>
+      ${st === "declined" || st === "withdrawn" ? `<section class="tile s5 half">${top("Your spot")}<div class="push">${beside("flags", `<h2>${st === "declined" ? "Not this time" : "Withdrawn"}</h2>`)}</div></section>` : `<button class="tile s5 half" data-coming aria-haspopup="dialog">${top("Are you coming?", `<span class="chip">Change</span>`)}<div class="push" style="width:100%">${beside("flags", `<h2>${S.visitStage == null ? "Let us know" : STAGES[S.visitStage][0]}</h2>`)}${dots(STAGES.map((_, i) => S.visitStage != null && (i < S.visitStage || S.visitStage === 3)))}</div></button>`}
+      ${reelTile("s3 fill", "See what last year was like")}</div>
+      ${S.visitMessage ? `<div class="said" style="background:var(--bg);margin-top:12px"><b>From the committee</b>${esc(S.visitMessage)}</div>` : ""}`;
+  }
   function homeStaff() {
-    const S = SAMPLE, total = S.roster.field + S.roster.boundary + S.roster.goal;
-    return {
-      sub: `${S.queue.length} applications and ${S.docsWaiting.length} documents are waiting on the committee.`,
-      callouts: {
-        goal: { name: "Goal", num: S.roster.goal, unit: "umpires", note: "3 more in training" },
-        field: { name: "Field", num: S.roster.field, unit: "umpires", note: "9 at Level 3" },
-        boundary: { name: "Boundary", num: S.roster.boundary, unit: "umpires", note: "Shortest in the West" },
-      },
-      hero: "", note: "",
-      cards: [
-        { to: "applications", name: "Applications", tone: S.queue.length ? "due" : "good", val: S.queue.length, unit: "waiting for review", foot: S.queue.length ? `<span class="flag">Oldest is ${S.queue[0].days} days old</span>` : `<span class="ok">All reviewed</span>` },
-        { to: "compliance", name: "Documents", tone: S.docsWaiting.length ? "due" : "good", val: S.docsWaiting.length, unit: "to check", foot: S.docsWaiting.length ? `<span>SafeSport ${S.docsWaiting.filter((e) => /SafeSport/.test(e.item)).length}</span><span>Background ${S.docsWaiting.filter((e) => /Background/.test(e.item)).length}</span>` : `<span class="ok">All checked</span>` },
-        { to: "members", name: "Members", tone: "good", val: total, unit: "active umpires", viz: bars(S.signupsByMonth), foot: `<span>New members, ${S.signupsByMonth[0][0]} to ${S.signupsByMonth[S.signupsByMonth.length - 1][0]}</span>` },
-        { to: "members", name: "Expiring", val: 5, unit: "accreditations in 60 days", foot: `<span>First on ${dayMonth(inDays(17))}</span>` },
-        { to: "learning", name: "Learning", val: "71%", unit: "of assigned modules done", viz: meter(0.71), foot: `<span>8 overdue</span>` },
-        { to: "announcements", name: "Announcements", val: S.announcements.filter((a) => a.draft).length, unit: "drafts not sent", foot: `<span>Last sent ${ago(Math.min(...S.announcements.filter((a) => !a.draft).map((a) => a.days))).toLowerCase()}</span>` },
-      ].map(stat).join(""),
-      panels: panel("Applications to review", "applications", S.queue.map((q) => `
-        <div class="row">
-          <div class="avatar">${esc(initials(q.name))}</div>
-          <div class="row-main"><b>${esc(q.name)}${trackChip(q)}</b><span>${esc(q.where)}</span></div>
-          ${q.wants ? `<span class="chip ${q.wants}">${cap(q.wants)}</span>` : ""}
-          <a class="btn quiet" href="#/applications/${q.id}">Review</a>
-        </div>`).join("") || '<p class="empty">No applications are waiting.</p>') + panel("Documents to check", "compliance", S.docsWaiting.slice(0, 4).map((e) => `
-        <div class="row">
-          <div class="row-main"><b>${esc(e.item)}</b><span>${esc(e.name)}</span></div>
-          <div class="row-aside">${ago(e.days)}</div>
-        </div>`).join("") || '<p class="empty">No documents are waiting.</p>'),
-    };
+    const d = S.docsWaiting, n = d.length, all = TRAINING.filter((m) => m.stats[0]), sum = (k) => all.reduce((t, m) => t + m.stats[k], 0), look = S.members.filter((m) => memIssues(m).length), R = S.roster;
+    const nat = S.applications.filter((a) => a.track), latest = nat.slice().sort((a, b) => a.days - b.days).slice(0, 3), worst = Math.max(...d.map((x) => x.days), 0);
+    return `<div class="bento"><section class="tile hot match s5 tall">${grain}${top("Committee")}<h1>${n ? "Waiting on you" : "All caught up"}</h1>${n ? `<p class="when">${plural(n, "document")} to check</p>` : ""}<div class="big"><b>${n}</b></div><div class="acts">${n ? `<a class="btn ink" href="#/documents">Check documents</a>` : ""}</div></section>
+      <section class="tile s7">${top("Nationals 2027", `<a href="#/applications" aria-label="All Nationals 2027 EOIs">${go45()}</a>`)}<div class="lines push">${latest.map((a) => `<a href="#/applications/${a.id}"><span class="who">${face(a.name)}${esc(a.name)}</span><span>${stageName(a)}</span></a>`).join("") || `<p class="empty">No EOIs yet</p>`}</div></section>
+      <a class="tile sand s4 half" href="#/training">${top("Training", go45())}${arc(all.map((m) => (m.stats[2] ? "miss" : "on")).sort().reverse(), fig(`${Math.round((sum(1) / sum(0)) * 100)}%`))}<p style="margin-top:16px;text-align:center;font-weight:500">${sum(2)} overdue</p></a>
+      <a class="tile s3 half" href="#/documents">${top("Documents", go45())}<div class="push">${beside("papers", `${fig(d.length)}<p style="margin-top:10px">${d.length ? `Oldest ${ago(worst).toLowerCase()}` : "All checked"}</p>`)}</div></a>
+      <section class="tile s7">${top("Umpires", `<a href="#/members" aria-label="All members">${go45()}</a>`)}<div class="push">${fig(R.field + R.boundary + R.goal)}<div class="split-bar">${["field", "boundary", "goal"].map((k) => `<a href="#/members" data-ui="mem=${k}" style="--n:${R[k]}"><i></i><span><b>${R[k]}</b>${cap(k)}</span></a>`).join("")}</div></div></section>
+      <a class="tile clay s5 fill" href="#/members" data-ui="mem=look">${top("Members who need a look", go45())}<div class="push side-by" style="justify-content:space-between">${fig(look.length)}<span class="faces">${look.slice(0, 4).map((m) => face(m.name, "")).join("")}</span></div></a></div>`;
   }
 
+  // ---------- games ----------
+  // A one-event calendar file: works with Apple, Google and Outlook.
+  function ics(a) {
+    const z = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    const t = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//USAFL Umpires//Hub//EN", "BEGIN:VEVENT", `UID:${a.id}-${z(a.starts_at)}@usaflumpires.com`, "DTSTAMP:" + z(new Date()), "DTSTART:" + z(a.starts_at), "DTEND:" + z(new Date(+a.starts_at + 72e5)), `SUMMARY:${cap(a.position)} Umpire: ${game(a)}`, `LOCATION:${a.venue}\\, ${a.place.replace(/,/g, "\\,")}`, "DESCRIPTION:" + a.event, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+    return "data:text/calendar;charset=utf-8," + encodeURIComponent(t);
+  }
+  function viewGames(id) {
+    const when = (a) => `${time(a.starts_at)}, ${esc(a.venue)}`;
+    const open = (a) => `<details class="gig" ${a.id === id ? "open" : ""}><summary>${clubs(a)}<span class="grow"><b>${esc(game(a))}</b><span class="sub">${when(a)}</span></span><span class="tag">${cap(a.position)}</span><span class="turn">${icon("chevron-down")}</span></summary>
+        <div class="more"><dl class="facts"><div><dt>You</dt><dd>${cap(a.position)} Umpire</dd></div><div><dt>With</dt><dd>${esc(a.with.join(", "))}</dd></div><div><dt>Where</dt><dd>${esc(a.venue)}, ${esc(a.place)}</dd></div><div><dt>Event</dt><dd>${esc(a.event)}</dd></div></dl>
+        <div class="acts"><a class="btn main" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.place)}">${icon("navigation", "sm")} Directions</a><a class="btn" href="${ics(a)}" download="usafl-game.ics">${icon("calendar-plus", "sm")} Calendar</a></div></div></details>`;
+    const head = title("Games", seg("games", [["upcoming", "Upcoming"], ["played", "Played", S.gamesThisYear], ["season", "Season"]]));
+    if (ui.games === "upcoming" && S.appointments.length) {
+      const days = [...new Set(S.appointments.map((a) => a.starts_at.toDateString()))];
+      return head + days.map((d, i) => { const list = S.appointments.filter((a) => a.starts_at.toDateString() === d); return `<h2 class="sect" ${i ? "" : 'style="margin-top:0"'}>${wday(list[0].starts_at)}, ${dm(list[0].starts_at)}</h2><div class="rows">${list.map(open).join("")}</div>`; }).join("");
+    }
+    const body = ui.games === "upcoming" ? `<div class="none">${art("footy")}<p>No games yet. They show here as soon as you're appointed.</p></div>`
+      : ui.games === "played" ? S.played.map((a) => `<div>${dateBlock(a.starts_at)}${clubs(a)}<span class="grow"><b>${esc(game(a))}</b><span class="sub">${esc(a.event)}</span></span><span class="tag">${cap(a.position)}</span></div>`).join("")
+      : S.events.filter((e) => e.published).map((e) => `<div>${dateBlock(e.starts_on)}<span class="grow"><b>${esc(e.name)}</b><span class="sub">${esc(e.location)}</span></span>${S.appointments.some((a) => a.event === e.name) && role === "umpire" ? `<span class="tag">You're on</span>` : ""}</div>`).join("");
+    return head + `<div class="rows">${body}</div>`;
+  }
 
-  // ---------- committee: applications review ----------
-  const appSets = () => { const all = SAMPLE.applications; return { waiting: all.filter(isWaiting), visiting: all.filter((a) => a.track), decided: all.filter((a) => !isWaiting(a)), all }; };
-  const trackChip = (a) => (a.track ? ` <span class="chip visit">Nationals 2027</span>` : "");
-  const daysSince = (iso) => Math.max(0, Math.floor((Date.now() - new Date(iso)) / DAY));
+  // ---------- training ----------
+  const pic = (m) => `<img src="img/training/${m.img}.webp" alt="" style="object-position:${m.focus}" loading="lazy" />`;
+  const modMeta = (m) => `${m.for ? cap(m.for) + " Umpires" : "Everyone"}, ${m.min} min`;
+  function viewTraining(id) {
+    if (id) { const m = TRAINING.find((x) => x.id === id); if (m && role !== "staff") return player(m); }
+    if (role === "staff") return title("Training") + `<div class="rows">${TRAINING.filter((m) => m.stats[0]).map((m) => `<div><span class="grow"><b>${esc(m.title)}</b><span class="sub">${m.stats[1]} of ${m.stats[0]} finished</span></span>${m.stats[2] ? `<span class="tag no">${m.stats[2]} overdue</span>` : ""}<span style="width:clamp(72px,20vw,200px)">${line(m.stats[1] / m.stats[0], m.title)}</span></div>`).join("")}</div><div style="margin-top:32px"><a class="btn" href="#/members">Assign training</a></div>`;
+    const all = modsFor(), lead = nextMod(), rest = all.filter((m) => m !== lead && (ui.train === "all" || m.for === ui.train || !m.for));
+    const going = lead && modState(lead).at;
+    return title("Training") + (lead ? `<section class="lead"><div class="pic">${pic(lead)}</div><div class="body"><p class="meta">${modMeta(lead)}</p><h2>${esc(lead.title)}</h2>${lead.assigned && role === "umpire" ? `<p class="meta">Due ${dm(lead.assigned)}</p>` : ""}${line(modPart(lead), lead.title)}<a class="btn main" href="#/training/${lead.id}">${going ? "Keep going" : "Start"}</a></div></section>` : "") +
+      `<div class="title" style="margin:56px 0 20px"><h2 class="sect" style="margin:0">${lead ? "More training" : "Everything you've finished"}</h2>${seg("train", [["all", "All"], ["field", "Field"], ["boundary", "Boundary"], ["goal", "Goal"]])}</div>
+      <div class="mods">${rest.map((m) => `<a class="mod" href="#/training/${m.id}"><div class="pic">${pic(m)}</div><h3>${esc(m.title)}</h3><p>${modState(m).done ? icon("check", "sm") + "Finished" : modMeta(m)}</p></a>`).join("") || `<p class="empty">Nothing else here yet.</p>`}</div>`;
+  }
+  let play = null; // the open module: { id, at, pick, right, done }
+  function player(m) {
+    if (!play || play.id !== m.id) { const t = modState(m); play = { id: m.id, at: t.done ? 0 : t.at, pick: null, right: 0, asked: 0, done: false, fresh: true }; }
+    const c = m.cards[play.at], n = m.cards.length, again = nextMod();
+    let body, foot;
+    if (play.done) {
+      body = `<div class="finish">${play.asked ? arc(Array.from({ length: play.asked }, (_, i) => (i < play.right ? "on" : "miss")), fig(`${play.right}/${play.asked}`)) : `<span class="done-mark">${icon("check")}</span>`}<h1>${play.asked && play.right === play.asked ? "All correct" : "Finished"}</h1><p class="big">${esc(m.title)}</p><div class="acts">${again ? `<a class="btn main" href="#/training/${again.id}">Next: ${esc(again.title)}</a>` : ""}<a class="btn" href="#/training">Back to training</a></div></div>`; foot = "";
+    } else if (c.q) {
+      const ans = play.pick != null;
+      body = `<p class="q">${esc(c.q)}</p><div class="opts">${c.o.map((o, i) => `<button class="choice ${ans ? (i === c.a ? "right" : i === play.pick ? "wrong" : "off") : ""}" data-answer="${i}" ${ans ? "disabled" : ""}><span class="grow">${esc(o)}</span><span class="tick">${icon(ans && i === play.pick && i !== c.a ? "x" : "check")}</span></button>`).join("")}</div><div class="why" role="status">${ans ? `<b>${play.pick === c.a ? "Correct" : "Not this time"}</b>${esc(c.why)}` : ""}</div>`;
+      foot = `${play.at ? `<button class="btn" data-play="back">Back</button>` : ""}<button class="btn main" data-play="next" ${ans ? "" : "disabled"}>${play.at === n - 1 ? "Finish" : "Next"}</button>`;
+    } else {
+      body = `<h1>${esc(c.t)}</h1><p class="big">${esc(c.p)}</p>`;
+      foot = `${play.at ? `<button class="btn" data-play="back">Back</button>` : ""}<button class="btn main" data-play="next">${play.at === n - 1 ? "Finish" : "Next"}</button>`;
+    }
+    return `<div class="player"><header><a class="icon-btn" href="#/training" aria-label="Close">${icon("x")}</a><div class="ticks" role="img" aria-label="Card ${Math.min(play.at + 1, n)} of ${n}">${m.cards.map((_, i) => `<i class="${play.done || i <= play.at ? "on" : ""}"></i>`).join("")}</div></header><div class="step ${play.fresh ? "in" : ""}">${body}</div><footer>${foot}</footer></div>`;
+  }
+  function playStep(act, val) {
+    const m = TRAINING.find((x) => x.id === play.id); play.fresh = act !== "answer";
+    if (act === "answer") { play.pick = +val; play.asked++; if (play.pick === m.cards[play.at].a) play.right++; }
+    else { play.at += act === "next" ? 1 : -1; play.pick = null; }
+    if (play.at >= m.cards.length) { play.at = m.cards.length - 1; play.done = true; trained[m.id] = { at: 0, done: true }; }
+    else if (!modState(m).done) trained[m.id] = { at: play.at, done: false };
+    store.set("usafl.hub.training", trained); render();
+    if (act !== "answer") { const b = $(".player footer .main:not([disabled])") || $(".choice"); if (b) b.focus({ preventScroll: true }); scrollTo(0, 0); } else $(".player footer .main").focus({ preventScroll: true });
+  }
+
+  // ---------- accreditation ----------
+  function viewAccreditation() {
+    const level = (a) => `<section class="level"><div class="name">${art({ field: "whistle", boundary: "boundary", goal: "flags" }[a.discipline], "sm")}<h2>${cap(a.discipline)} Umpire</h2><p>${a.level < 0 ? "Ask your coach about an assessment" : `Valid to ${my(a.expires_on)}`}</p></div><p class="at">${a.level < 0 ? "Not started" : LADDER[a.level]}</p>
+      <ol>${LADDER.map((l, i) => `<li class="${i === a.level ? "now" : i < a.level ? "on" : ""}" ${i === a.level ? 'aria-current="step"' : ""}>${i < a.level ? icon("check", "sm") : ""}<span>${l}</span></li>`).join("")}</ol></section>`;
+    return title("Accreditation") + `<div class="card levels">${S.accreditations.map(level).join("")}</div>
+      <h2 class="sect">Requirements</h2><ul class="rows">${S.compliance.map((c) => `<li><span class="grow"><b>${esc(c.name)}</b><span class="sub">${c.status === "approved" ? `Good until ${my(plus(c.completed, c.renew_months))}` : c.status === "pending_review" ? esc(c.file) : `Due ${dm(c.due)}`}</span></span>${c.status === "missing" ? `<label class="btn main">${icon("upload", "sm")} Upload<input type="file" class="sr" accept=".pdf,image/*" data-upload="${c.id}" /></label>` : `<span class="tag ${c.status === "approved" ? "ok" : ""}">${c.status === "approved" ? "Approved" : "With the committee"}</span>`}</li>`).join("")}</ul>
+      <h2 class="sect">History</h2><ul class="rows">${S.accHistory.map((h) => `<li><span class="grow"><b>${cap(h.discipline)} Umpire, ${LADDER[h.level]}</b><span class="sub">Awarded by ${esc(h.by)}</span></span><span class="sub">${my(h.awarded_on)}</span></li>`).join("")}</ul>`;
+  }
+
+  // ---------- news ----------
+  const AUDIENCE = { "": "Everyone", umpire: "Umpires", applicant: "Prospective Umpires" };
+  const news = () => S.announcements.filter((a) => role === "staff" || (!a.draft && (!a.audience || a.audience === (role === "visitor" ? "applicant" : role))));
+  const unread = () => { const t = news().filter((a) => !a.draft)[0]; return t && store.get("usafl.hub.newsSeen") !== t.title; };
+  function viewNews() {
+    const t = news().filter((a) => !a.draft)[0]; if (t) store.set("usafl.hub.newsSeen", t.title);
+    const list = news().slice().sort((a, b) => (b.draft ? 1 : 0) - (a.draft ? 1 : 0) || (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || a.days - b.days);
+    return title("News", role === "staff" ? `<button class="btn main" data-write>${icon("pencil", "sm")} Write</button>` : "") + `<div class="feed">${list.map((a) => `<article><div class="m">${a.draft ? `<span class="tag">Draft</span>` : `<span>${ago(a.days)}</span>`}${a.pinned ? `<span class="tag">Pinned</span>` : ""}${role === "staff" ? `<span>To ${AUDIENCE[a.audience || ""]}</span>` : ""}</div><h2>${esc(a.title)}</h2><p>${esc(a.body)}</p>${a.draft ? `<div class="acts"><button class="btn" data-send="${S.announcements.indexOf(a)}">Send now</button></div>` : ""}</article>`).join("")}</div>`;
+  }
+  const writeSheet = () => sheet(`<h2>New post</h2><div class="form"><label class="field"><span>Title</span><input id="an-t" /></label><label class="field"><span>Message</span><textarea id="an-b" rows="5"></textarea></label><label class="field"><span>Send to</span><select id="an-a">${Object.keys(AUDIENCE).map((k) => `<option value="${k}">${AUDIENCE[k]}</option>`).join("")}</select></label></div><p class="err" id="an-e" role="alert" hidden style="margin-top:16px">Add a title and a message first</p><div class="acts"><button class="btn" data-post="draft">Save draft</button><button class="btn main" data-post="send">Send</button></div>`);
+
+  // ---------- profile ----------
+  // A photo is cropped to a square and shrunk on the device before it goes anywhere.
+  let photoBusy = false;
+  async function squarePhoto(file) {
+    const img = await createImageBitmap(file), s = Math.min(img.width, img.height), c = document.createElement("canvas"); c.width = c.height = 512;
+    c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 512, 512);
+    const blob = await new Promise((r) => c.toBlob(r, "image/webp", 0.86));
+    return blob && blob.type === "image/webp" ? blob : new Promise((r) => c.toBlob(r, "image/jpeg", 0.86));
+  }
+  async function setPhoto(file) {
+    const P = S.profile, was = { photo: P.photo, avatar_path: P.avatar_path };
+    if (file && !file.type.startsWith("image/")) return toast("That file isn't a photo");
+    let blob = null;
+    if (file) { try { blob = await squarePhoto(file); } catch (e) { return toast("Couldn't open that photo. Try a JPG or PNG."); } }
+    P.photo = blob ? window.URL.createObjectURL(blob) : ""; photoBusy = mode === "live"; render();
+    if (mode !== "live") return toast(blob ? "Photo added" : "Photo removed");
+    try {
+      const path = blob ? await Hub.uploadPhoto(blob) : null;
+      await Hub.saveProfile({ avatar_path: path });
+      if (was.avatar_path) Hub.removePhoto(was.avatar_path);
+      P.avatar_path = path || ""; toast(blob ? "Photo saved" : "Photo removed");
+    } catch (e) { Object.assign(P, was); toast("Couldn't save your photo. Try again."); }
+    photoBusy = false; render();
+  }
+  function viewProfile() {
+    const P = S.profile, f = (id, label, type = "text", x = "") => `<label class="field"><span>${label}</span><input type="${type}" id="pf-${id}" value="${esc(P[id])}" ${x} /></label>`, t = store.get("usafl.theme");
+    return `<div class="me-top"><label class="me-photo" title="${P.photo ? "Change photo" : "Add a photo"}">${face(P.full_name, "", P.photo)}<span class="pen">${icon("pencil", "sm")}</span><input type="file" accept="image/*" id="pf-photo" class="sr" aria-label="${P.photo ? "Change your photo" : "Add a photo"}" ${photoBusy ? "disabled" : ""} /></label><div><h1>${esc(P.full_name)}</h1><p>${esc(roleTitle())}</p><div class="photo-acts"><label class="btn slim" for="pf-photo">${photoBusy ? "Saving photo" : P.photo ? "Change photo" : "Add a photo"}</label>${P.photo && !photoBusy ? `<button class="btn slim text" data-nophoto>Remove</button>` : ""}</div></div></div>
+      <div class="me-grid"><section class="card"><div class="form">${f("full_name", "Full name", "text", 'autocomplete="name"')}${f("preferred_name", "Preferred name")}<label class="field"><span>Email</span><input type="email" value="${esc(P.email)}" readonly /></label>${f("phone", "Phone", "tel", 'autocomplete="tel"')}${f("city", "City")}${f("state", "State")}<div class="all">${f("home_club", role === "visitor" ? "League" : "Home club")}</div>
+        <fieldset class="all"><legend>I umpire</legend><div class="pills">${["field", "boundary", "goal"].map((d) => `<label><input type="checkbox" data-disc="${d}" ${P.disciplines.includes(d) ? "checked" : ""} /><span>${cap(d)}</span></label>`).join("")}</div></fieldset>
+        <div class="all"><button class="btn main" data-save>Save</button></div></div></section>
+      <section class="card"><h2 class="sect">Settings</h2><div class="rows setting"><div><span class="grow"><b>Appearance</b></span><div class="seg" role="group" aria-label="Appearance">${[["light", "Light"], ["dark", "Dark"], ["", "Auto"]].map((o) => `<button data-theme="${o[0]}" aria-pressed="${(t || "") === o[0]}">${o[1]}</button>`).join("")}</div></div>
+        ${!NATIVE && APP_LINKS.ios ? `<a href="${APP_LINKS.ios}"><span class="grow"><b>Get the iPhone app</b></span>${icon("chevron-right", "go")}</a>` : ""}${!NATIVE && APP_LINKS.android ? `<a href="${APP_LINKS.android}"><span class="grow"><b>Get the Android app</b></span>${icon("chevron-right", "go")}</a>` : ""}
+        ${mode === "live" ? `<button data-password><span class="grow"><b>Change password</b></span>${icon("chevron-right", "go")}</button>` : ""}
+        <button data-signout>${icon("log-out")}<span class="grow"><b>${mode === "live" ? "Sign out" : "Leave sample data"}</b></span></button></div></section></div>`;
+  }
+
+  // ---------- prospective ----------
+  function viewApplication() {
+    const A = S.application, gone = A.status === "withdrawn";
+    return title("Expression of interest", `<span class="tag">${gone ? "Withdrawn" : "Sent " + ago(A.submitted_days).toLowerCase()}</span>`) + `<dl class="qa">${A.answers.map((q) => `<div><dt>${esc(q[0])}</dt><dd>${esc(q[1])}</dd></div>`).join("")}</dl><div class="acts" style="margin-top:24px">${gone ? `<button class="btn main" data-withdraw="under_review">Send it again</button>` : `<button class="btn" data-withdraw="withdrawn">Withdraw</button>`}</div>`;
+  }
+  const viewSteps = () => title("First steps", `<span class="tag num">${S.onboarding.filter((o) => o.done).length} of ${S.onboarding.length}</span>`) + checks(S.onboarding, "steps");
+
+  // ---------- visiting from Australia ----------
+  const NATS = { starts: new Date(2027, 9, 15), dates: "15–17 October 2027", place: "Warren County, Ohio", venue: "Lebanon Sports Complex" };
+  // What a visiting umpire needs to know. The start page keeps it all under "More info": the part that decides whether they
+  // can come, then "See the weekend" for the rest. It's all on their Trip page once they've signed up.
+  const plan = (rows) => `<dl class="plan">${rows.map((r) => `<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join("")}</dl>`;
+  const mailTo = (a) => `<a href="mailto:${a}">${a}</a>`;
+  const COSTS = [["Flights", "You book and pay for your own, including your US connection"], ["Stay", "We will endeavour to get you accommodation for 4 nights in an umpires' hotel"]];
+  const ORGS = [
+    { name: "USAFL Umpires Association", tone: "ua", logo: "img/logo.webp", w: 765, h: 645, links: [["Website", "https://usaflua.org"], ["Instagram", "https://www.instagram.com/usaflumps/"], ["Facebook", "https://www.facebook.com/usaflumpires"]] },
+    { name: "USAFL", tone: "afl", logo: "img/usafl.webp", w: 577, h: 314, links: [["Website", "https://aussierulesusa.com"], ["Instagram", "https://www.instagram.com/usafl1997/"], ["Facebook", "https://www.facebook.com/usafl"]] },
+  ];
+  const FOOD = ["Food", "Dinners on Thursday, Saturday and Sunday, and lunch at the ground every tournament day"];
+  const WEEKEND = [["Fri 15", "Umpiring activity in teams, with all disciplines together"], ["Sat 16", "Games from 9am to 5pm, then dinner, awards and Grand Final appointments"], ["Sun 17", "Games from 9am, with the Grand Finals in the afternoon"]];
+  const GAMES = [["Men", "5 senior divisions"], ["Women", "Up to 2 senior divisions"], ["Juniors", "None"]];
+  const ASK = [["Email", `${mailTo("liam.usafl@gmail.com")}<br />or Steve Butler at ${mailTo("doot3875@gmail.com")}`]];
+  // How sure a visitor is about coming. They set it themselves and can change it any time; the committee sees it under Nationals.
+  const STAGES = [["Just following along", "Keep me posted"], ["Hoping to come", "I'd like more info before I decide"], ["Coming, not booked yet", "I've decided, I just need to book"], ["Booked in", "Flights are booked and I'm 100% coming"]];
+  const stageSheet = () => sheet(`<h2>Are you coming to Nationals?</h2><p style="margin-top:8px;color:var(--ink-2);font-size:17px">You can change this any time</p><div class="opts" role="radiogroup" aria-label="Are you coming to Nationals?" style="margin-top:20px">${STAGES.map((s, i) => `<button class="choice" role="radio" aria-checked="${S.visitStage === i}" data-stage="${i}"><span class="grow">${s[0]}<small>${s[1]}</small></span><span class="tick">${icon("check")}</span></button>`).join("")}</div>`);
+  function setStage(n) {
+    const was = S.visitStage; closeSheet(); if (n === was) return;
+    S.visitStage = n; render(); const back = $("[data-coming]"); if (back) back.focus({ preventScroll: true });
+    const done = () => toast(n === 3 ? "You're booked in. See you in Ohio" : "Thanks, we've updated that");
+    if (mode !== "live") return done();
+    Hub.setStage(n).then(done).catch(() => { if (S.visitStage === n) { S.visitStage = was; render(); } toast("Couldn't save that. Try again."); });
+  }
+  // The two days that matter for transport and hotels: reaching Cincinnati and leaving it. Dates are kept as "2027-10-14".
+  const dayOf = (iso) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d); }, isoOf = (y, m, d) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const dayName = (iso) => dayOf(iso).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }).replace(",", ""), nightsIn = (a, b) => Math.round((dayOf(b) - dayOf(a)) / 864e5);
+  const PLAY = ["2027-10-15", "2027-10-16", "2027-10-17"], MONTHS = [[2027, 8], [2027, 9], [2027, 10]];
+  let picking = null;
+  function drawCal(focus) {
+    const { arrive, leave, at } = picking, [y, m] = MONTHS[at], first = (new Date(y, m, 1).getDay() + 6) % 7, n = new Date(y, m + 1, 0).getDate();
+    const cells = Array.from({ length: n }, (_, i) => { const iso = isoOf(y, m, i + 1), end = iso === arrive || iso === leave, mid = arrive && leave && iso > arrive && iso < leave, play = PLAY.includes(iso);
+      return `<button data-day="${iso}" ${i ? "" : `style="grid-column:${first + 1}"`} class="${end ? "end" : ""} ${mid ? "mid" : ""} ${leave && iso === arrive ? "from" : ""} ${iso === leave ? "to" : ""} ${play ? "natl" : ""}" aria-pressed="${end}" aria-label="${dayOf(iso).toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}${iso === arrive ? ", arriving" : iso === leave ? ", leaving" : ""}${play ? ", Nationals" : ""}"><span>${i + 1}</span></button>`; }).join("");
+    $("#cal").innerHTML = `<div class="ends"><div class="${!arrive || leave ? "" : "set"} ${arrive ? "" : "now"}"><span>Arrive</span><b>${arrive ? dayName(arrive) : "Pick a day"}</b></div><div class="${arrive && !leave ? "now" : ""}"><span>Leave</span><b>${leave ? dayName(leave) : arrive ? "Pick a day" : "&nbsp;"}</b></div></div>
+      <div class="cal-top"><button class="icon-btn" data-month="-1" aria-label="Earlier month" ${at ? "" : "disabled"}>${icon("chevron-left")}</button><b aria-live="polite">${new Date(y, m, 1).toLocaleDateString("en-AU", { month: "long", year: "numeric" })}</b><button class="icon-btn" data-month="1" aria-label="Later month" ${at < MONTHS.length - 1 ? "" : "disabled"}>${icon("chevron-right")}</button></div>
+      <div class="cal-days" aria-hidden="true">${["M", "T", "W", "T", "F", "S", "S"].map((d) => `<span>${d}</span>`).join("")}</div><div class="cal-grid">${cells}</div>
+      <p class="cal-key"><i></i>Nationals</p><div class="acts"><button class="btn main" data-savedates ${arrive && leave ? "" : "disabled"}>${arrive && leave ? `Save, ${plural(nightsIn(arrive, leave), "night")}` : "Save"}</button></div>`;
+    const f = focus && $(focus, dlg); if (f && !f.disabled) f.focus({ preventScroll: true });
+  }
+  function datesSheet() {
+    const d = S.visitDates || {}, at = d.arrive ? MONTHS.findIndex((x) => d.arrive.startsWith(isoOf(x[0], x[1], 1).slice(0, 7))) : 1;
+    picking = { arrive: d.arrive || "", leave: d.leave || "", at: at < 0 ? 1 : at };
+    sheet(`<h2>When will you be in Cincinnati?</h2><div id="cal"></div>`, "cal"); drawCal();
+  }
+  function pickDay(iso) {
+    const p = picking; if (!p.arrive || p.leave || iso <= p.arrive) { p.arrive = iso; p.leave = ""; } else p.leave = iso;
+    drawCal(`[data-day="${iso}"]`);
+  }
+  function saveDates() {
+    const was = S.visitDates, step = S.visitSteps.find((s) => s.dates), ticked = step.done, now = { arrive: picking.arrive, leave: picking.leave };
+    const put = (d, done) => { S.visitDates = d; step.done = done; if (mode === "live") keepTicks(); render(); };
+    closeSheet(); put(now, true); const back = $("[data-dates]"); if (back) back.focus({ preventScroll: true });
+    const ok = () => toast("Thanks, we've got your dates");
+    if (mode !== "live") return ok();
+    Hub.setDates(now.arrive, now.leave).then(ok).catch(() => { if (S.visitDates === now) put(was, ticked); toast("Couldn't save your dates. Try again."); });
+  }
+  const keepTicks = () => store.set("usafl.hub.visitDone", S.visitSteps.filter((s) => s.done).map((s) => s.title));
+  const weekendSheet = () => sheet(`<h2>Nationals 2027</h2>${plan([["Where", `${NATS.venue}, ${NATS.place}, just north of Cincinnati`]].concat(WEEKEND))}<h3 class="sect">Football</h3>${plan(GAMES)}<h3 class="sect">Questions</h3>${plan(ASK)}`);
+  const PORTS = {
+    VIC: { code: "MEL", name: "Melbourne", state: "Victoria", at: [144.84, -37.67], side: "l", dy: 4 }, NSW: { code: "SYD", name: "Sydney", state: "New South Wales", at: [151.18, -33.95] },
+    QLD: { code: "BNE", name: "Brisbane", state: "Queensland", at: [153.12, -27.38] }, SA: { code: "ADL", name: "Adelaide", state: "South Australia", at: [138.53, -34.95], side: "l", dy: -12 },
+    WA: { code: "PER", name: "Perth", state: "Western Australia", at: [115.97, -31.94], side: "l" }, TAS: { code: "HBA", name: "Hobart", state: "Tasmania", at: [147.51, -42.84] },
+    ACT: { code: "CBR", name: "Canberra", state: "ACT", at: [149.19, -35.31], side: "l", dy: 2 }, NT: { code: "DRW", name: "Darwin", state: "Northern Territory", at: [130.88, -12.41] },
+  };
+  const INLAND = [134, -25]; // where the flight starts when someone types a place we have no airport for
+  const ZONE = { VIC: "Australia/Melbourne", NSW: "Australia/Sydney", QLD: "Australia/Brisbane", SA: "Australia/Adelaide", WA: "Australia/Perth", TAS: "Australia/Hobart", ACT: "Australia/Sydney", NT: "Australia/Darwin" };
+  // Hours Ohio is behind home during Nationals, from the real time zones.
+  const hoursBehind = (st) => { const at = new Date(Date.UTC(2027, 9, 16, 16)), h = (z) => { const p = {}; new Intl.DateTimeFormat("en-US", { timeZone: z, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(at).forEach((x) => { p[x.type] = +x.value; }); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute); }; return (h(ZONE[st]) - h("America/New_York")) / 36e5; };
+  const readiness = () => S.visitSteps.filter((s) => s.done).length / S.visitSteps.length;
+  const BARS = [2, 1, 1, 3, 1, 2, 1, 1, 2, 3, 1, 1, 2, 1, 3, 1, 1, 2, 1, 1, 3, 2, 1, 1, 2, 1, 1, 3]; // line, gap, line, gap
+  const barcode = (() => { let x = 0, d = ""; BARS.forEach((w, i) => { if (i % 2 === 0) d += `M${x} 0h${w}v20h-${w}z`; x += w; }); return `<svg class="bars" viewBox="0 0 ${x} 20" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>`; })();
+  function ticket(name, a, t = 1) {
+    const p = PORTS[a.state] || { code: "AUS", name: a.state && a.state !== "OTHER" ? a.state : "Australia" };
+    const port = (flag, city, code) => `<div><span class="from"><img src="img/flag-${flag}.svg" width="30" height="20" alt="" /><span>${esc(city)}</span></span><b>${code}</b></div>`;
+    return `<div class="ticket" style="--t:${t}"><div class="ports">${port("au", p.name, p.code)}<i>${icon("plane")}</i>${port("us", "Cincinnati", "CVG")}</div>
+      <dl><div><dt>Umpire</dt><dd>${esc(name)}</dd></div><div><dt>${a.disciplines.length > 1 ? "Roles" : "Role"}</dt><dd>${esc(a.disciplines.map(cap).join(", "))}</dd></div></dl>
+      <div class="stub"><span>${NATS.dates}</span>${barcode}</div></div>`;
+  }
+  const ELSE = "Somewhere else";
+  const FLY = ["name", "home", "what", "years", "level", "been", "heard", "account"];
+  const blankVisit = () => ({ step: -1, first: "", last: "", state: "", place: "", league: "", disciplines: [], years: "", level: "", been: "", note: "", heard: "", heardOther: "", email: "", sent: false });
+  let visit = Object.assign(blankVisit(), store.get("usafl.hub.visit") || {}), visitError = "", visitBusy = false, flown = null, visitDir = true;
+  const saveVisit = () => store.set("usafl.hub.visit", visit);
+  const visitAnswers = (v) => ({ track: "nationals-2027", state: v.state === "OTHER" ? v.place.trim() : v.state, league: v.league, disciplines: v.disciplines, years: v.years, level: v.level, been: v.been, note: v.note, heard: v.heard === ELSE ? `${ELSE}: ${v.heardOther.trim()}` : v.heard });
+  const visitName = () => [visit.first.trim(), visit.last.trim()].filter(Boolean).join(" ");
+
+  function viewVisit() {
+    const v = visit, k = v.sent ? "sent" : v.step < 0 ? "start" : FLY[v.step];
+    const pickOne = (f, list, two) => `<div class="opts ${two ? "two" : ""}" role="radiogroup">${list.map((o) => (Array.isArray(o) ? o : [o, o])).map(([val, label]) => `<button class="choice" role="radio" aria-checked="${v[f] === val}" data-one="${f}" data-val="${esc(val)}"><span class="grow">${esc(label)}</span><span class="tick">${icon("check")}</span></button>`).join("")}</div>`;
+    const inp = (f, label, x = "") => `<label class="field"><span>${label}</span><input data-v="${f}" value="${esc(v[f])}" ${x} /></label>`;
+    const Q = {
+      name: ["What's your name?", `<div class="stack">${inp("first", "First name", 'autocomplete="given-name" autofocus')}${inp("last", "Last name", 'autocomplete="family-name"')}</div>`],
+      home: [`Where are you flying from, ${esc(v.first)}?`, `<div class="opts two" role="radiogroup">${Object.keys(PORTS).map((s) => `<button class="choice" role="radio" aria-checked="${v.state === s}" data-state="${s}"><span class="grow">${PORTS[s].name}</span><span class="tick">${icon("check")}</span></button>`).join("")}<button class="choice wide" role="radio" aria-checked="${v.state === "OTHER"}" data-state="OTHER"><span class="grow">Other</span><span class="tick">${icon("check")}</span></button></div>${v.state === "OTHER" ? `<div style="margin-top:20px">${inp("place", "Your city or town", 'maxlength="80" autocomplete="address-level2"')}</div>` : ""}`],
+      what: ["What do you umpire?", `<div class="opts">${["field", "boundary", "goal"].map((d) => `<button class="choice" aria-pressed="${v.disciplines.includes(d)}" data-many="${d}"><span class="grow">${cap(d)}</span><span class="tick">${icon("check")}</span></button>`).join("")}</div><div style="margin-top:20px">${inp("league", "Your league")}</div>`],
+      years: ["How long have you been umpiring?", pickOne("years", ["1 to 2 years", "3 to 5 years", "6 to 10 years", "More than 10 years"])],
+      level: ["What's the highest level you've done?", `<p class="aside">Every level is welcome</p>` + pickOne("level", ["Juniors", "Community seniors", "State league", "Talent pathway or higher"])],
+      been: ["Been to a USAFL Nationals before?", pickOne("been", [["First time", "No, first time"], ["Been before", "Yes"]])],
+      heard: ["How did you hear about it?", pickOne("heard", ["A mate or another umpire", "My league or umpiring group", "Social media", "USAFL or a US club", ELSE]) + (v.heard === ELSE ? `<div style="margin-top:20px">${inp("heardOther", "Where did you find us?", 'maxlength="120"')}</div>` : "")],
+      account: ["Last one. Set up your sign-in", `<div class="stack">${inp("email", "Email", 'type="email" name="email" autocomplete="username" inputmode="email" autofocus')}${pwField("fly-pw", `Password (${PW_MIN} or more characters)`, "new-password")}</div>`],
+    };
+    const err = visitError ? `<p class="err" role="alert">${esc(visitError)}</p>` : "";
+    const body = k === "start" ? `<h1>Come and umpire Nationals in Ohio</h1><p>The USAFL's 30th anniversary Nationals, <span style="white-space:nowrap">${NATS.dates}</span></p><details class="info"><summary>More info ${icon("chevron-down", "sm")}</summary><div>${plan([["Level", "Every umpire is welcome, whatever your experience"]].concat(COSTS))}<button class="btn" data-weekend>See the weekend</button></div></details><div class="nav"><button class="btn main" data-fly="next">Get your ticket</button><a class="btn" href="#/home">Sign in</a></div>`
+      : k === "sent" ? `<h1>You're on the list, ${esc(v.first)}</h1><div class="printer">${ticket(visitName(), visitAnswers(v))}</div>${v.confirm ? `<p style="margin:28px 0 0">Open the link we sent to <b style="color:var(--ink)">${esc(v.email)}</b> on any device, then sign in with your password</p>${err}<div class="nav"><button class="btn main" data-fly="signin">Sign in</button><button class="btn" data-fly="resend" ${visitBusy ? "disabled" : ""}>${visitBusy ? "Sending" : "Send it again"}</button></div>` : `<p style="margin:28px 0 0">We'll email updates to <b style="color:var(--ink)">${esc(v.email)}</b> as Nationals gets closer</p><div class="nav"><button class="btn main" data-fly="enter">Go to my dashboard</button></div>`}`
+      : `<form id="fly-form" novalidate style="display:contents"><h1>${Q[k][0]}</h1><div>${Q[k][1]}</div>${err}<div class="nav"><button type="button" class="btn" data-fly="back" aria-label="Back">${icon("chevron-left")}</button><button class="btn main" ${visitBusy ? "disabled" : ""}>${k === "account" ? (visitBusy ? "Printing" : "Print my ticket") : "Next"}</button></div></form>`;
+    const f = v.sent ? 1 : Math.max(0, v.step) / FLY.length;
+    return `<div class="fly ${v.sent ? "sent" : ""}"><section class="panel"><div class="head"><a class="mark" href="#/home" aria-label="USAFL Umpires, home"><img src="icons/icon-192.png" alt="" /></a>${v.step >= 0 || v.sent ? line(f, "Sign-up progress") : `<a class="btn slim" href="#/home" style="margin-left:auto">Sign in</a>`}</div><div class="body ${visitDir ? "in" : ""}">${body}</div></section>
+      <section class="sky"><canvas id="globe" data-r="0.46" aria-hidden="true"></canvas><div class="odo" id="odo" aria-hidden="true"></div></section></div>`;
+  }
+  // Moves the globe to match the current question. Kept alive across renders so the flight never restarts.
+  let globe = null;
+  function flyTo(jump) {
+    const c = $("#globe"); if (!c) return;
+    const phone = matchMedia("(max-width: 820px)").matches; c.dataset.r = phone ? "0.6" : "0.44"; c.dataset.cy = phone ? "0.54" : "0.5";
+    const v = visit, k = v.sent ? "sent" : v.step < 0 ? "start" : FLY[v.step], p = PORTS[v.state], t = v.sent ? 1 : Math.max(0, v.step) / FLY.length;
+    const odo = $("#odo"), km = p ? globe.km(p.at) : 0;
+    globe.ontick = (x) => { if (odo.isConnected) odo.innerHTML = p && k !== "home" ? `<b>${Math.round((km * (1 - x)) / 10) * 10 > 4 ? Math.round(km * (1 - x)).toLocaleString("en-US") : 0} km</b><span>to Cincinnati</span>` : ""; };
+    if (k === "start") globe.go({ from: PORTS.VIC.at, t: 0.5, zoom: 1, at: [-160, 4], route: true }, jump);
+    else if (k === "name") globe.go({ t: 0, zoom: phone ? 1.1 : 1.15, at: [146, -20] }, jump);
+    else if (k === "home") globe.go({ from: p && p.at, t: 0, zoom: phone ? 1.65 : 2.5, at: [134, phone ? -25 : -27.5], picked: v.state, cities: Object.keys(PORTS).map((s) => ({ id: s, name: PORTS[s].name, lon: PORTS[s].at[0], lat: PORTS[s].at[1], side: PORTS[s].side, dy: PORTS[s].dy })) }, jump);
+    else globe.go({ from: p ? p.at : INLAND, t, zoom: phone ? 1.15 : 1.2, route: true, ms: 1500 }, jump);
+  }
+  // What a question still needs: [message, input to focus], or null when it's answered.
+  function visitGap(k) {
+    const v = visit;
+    if (k === "name") return v.first.trim() ? null : ["Add your first name", "first"];
+    if (k === "home") return !v.state ? ["Pick where you're flying from"] : v.state === "OTHER" && !v.place.trim() ? ["Add your city or town", "place"] : null;
+    if (k === "what") return !v.disciplines.length ? ["Pick at least one"] : v.league.trim() ? null : ["Add your league", "league"];
+    if (k === "account") return isEmail(v.email.trim()) ? (($("#fly-pw") || { value: "" }).value.length < PW_MIN ? [`Make your password ${PW_MIN} or more characters`, "fly-pw"] : null) : ["Enter your email address", "email"];
+    if (k === "heard" && v.heard === ELSE && !v.heardOther.trim()) return ["Tell us where you found us", "heardOther"];
+    return v[k] ? null : ["Pick one"];
+  }
+  function flyNext(delta) {
+    const v = visit, k = FLY[v.step];
+    if (delta > 0 && v.step >= 0) {
+      // The last step rechecks every answer, so one started on an older version can't skip a question.
+      const at = k === "account" ? FLY.findIndex(visitGap) : v.step, gap = at < 0 ? null : visitGap(FLY[at]);
+      if (gap) { v.step = at; visitError = gap[0]; visitDir = false; saveVisit(); render(); const el = gap[1] && $(`[data-v="${gap[1]}"], #${gap[1]}`); if (el) el.focus(); return; }
+      if (k === "account") { sendVisit(); return; }
+    }
+    visitError = ""; visitDir = true; v.step = Math.max(-1, v.step + delta); saveVisit(); render(); scrollTo(0, 0);
+    const f = $("#fly-form input[autofocus]"); if (f && !matchMedia("(max-width: 820px)").matches) f.focus({ preventScroll: true });
+  }
+  async function sendVisit() {
+    const v = visit, pass = $("#fly-pw").value; v.email = v.email.trim(); visitBusy = true; visitError = ""; visitDir = false; render();
+    try {
+      const how = await joinOrIn(v.email, pass, { full_name: visitName(), preferred_name: v.first.trim(), visit: visitAnswers(v) });
+      if (how === "in") { const row = await Hub.profile(); if (row && row.role === "applicant" && !(await Hub.application())) await handIn(visitAnswers(v), visitName()); }
+      v.confirm = how === "confirm"; v.sent = true; visitDir = true; saveVisit(); offerToSave(v.email, pass, visitName());
+    } catch (e) {
+      if (e.code === "user_already_exists") { visitBusy = false; v.claim = true; saveVisit(); openGate("in", { email: v.email, notice: "You already have an account with this email. Sign in and your Nationals answers go with it." }); go("#/home"); return; }
+      visitError = Hub.signedIn ? "Your account is ready, but your answers didn't send. Try again." : authError(e);
+    }
+    visitBusy = false; render();
+  }
+  async function resendVisit() {
+    visitBusy = true; visitError = ""; visitDir = false; render();
+    try { await Hub.resendConfirm(visit.email, BACK); toast("Sent again"); } catch (e) { visitError = linkError(e); }
+    visitBusy = false; render();
+  }
+  // Puts a visiting umpire's answers in front of the committee and fills in their profile.
+  async function handIn(answers, name) {
+    const app = await Hub.submitApplication(answers); Hub.welcome();
+    const known = !!PORTS[answers.state];
+    const row = await Hub.saveProfile({ full_name: name || null, preferred_name: (name || "").split(" ")[0] || null, state: known ? answers.state : null, city: known ? null : answers.state, country: known ? "Australia" : null, home_club: answers.league || null, disciplines: answers.disciplines });
+    return { app, row };
+  }
+  let stepsOpen = null; // which steps are unfolded; the first unfinished one starts open so it's clear they unfold
+  const stepLink = (u) => u.replace("%PORT%", (PORTS[S.visit.state] || PORTS.VIC).code);
+  function viewChecklist() {
+    const all = S.visitSteps;
+    if (!stepsOpen) { const first = all.find((s) => !s.done && s.how); stepsOpen = new Set(first ? [first.title] : []); }
+    const step = (s) => { const i = all.indexOf(s), open = stepsOpen.has(s.title);
+      const tick = `<button class="check" role="checkbox" aria-checked="${s.done}" aria-label="${esc(s.title)}" data-check="visit:${i}"><span class="box">${icon("check")}</span></button>`;
+      if (!s.how) return `<li class="task ${s.done ? "done" : ""}"><div class="row">${tick}<span class="name"><b>${esc(s.title)}</b></span></div></li>`;
+      return `<li class="task ${s.done ? "done" : ""} ${open ? "open" : ""}"><div class="row">${tick}<button class="name" data-step="${i}" aria-expanded="${open}" aria-controls="step-${i}"><span class="grow"><b>${esc(s.title)}</b><span class="sub">${esc(s.body)}</span></span><span class="how"><span>${open ? "Close" : "How to"}</span>${icon("chevron-down", "sm")}</span></button></div>
+        <div class="fold" id="step-${i}" ${open ? "" : "inert"}><div><div class="inside">${s.rows ? plan(s.rows) : ""}${s.dates && S.visitDates ? plan([["Arrive", dayName(S.visitDates.arrive)], ["Leave", dayName(S.visitDates.leave)]]) : ""}<ul>${s.how.map((h) => `<li>${esc(h)}</li>`).join("")}</ul><div class="acts">${s.dates ? `<button class="btn main" data-dates>${S.visitDates ? "Change your dates" : "Choose your dates"}</button>` : ""}${s.links.map((l, n) => { const web = l[1].startsWith("http"); return `<a class="btn ${n ? "" : "main"}" href="${esc(stepLink(l[1]))}" ${web ? 'target="_blank" rel="noopener"' : ""}>${l[0]}${web ? icon("arrow-right", "sm") : ""}</a>`; }).join("")}</div></div></div></div></li>`; };
+    return title("Checklist", `<span class="tag num">${all.filter((s) => s.done).length} of ${all.length}</span>`) + `<h2 class="sect" style="margin-top:0">Get ready</h2><ul class="rows todo">${all.map(step).join("")}</ul>`;
+  }
+  function viewTrip() {
+    const a = S.visit, p = PORTS[a.state], h = p ? hoursBehind(a.state) : 0;
+    return title("Nationals 2027") + `<div class="place"><canvas id="trip-globe" data-r="0.45" data-cy="0.52" aria-hidden="true"></canvas>${p ? `<div class="odo"><b>${Math.round(tripGlobeKm(p)).toLocaleString("en-US")} km</b><span>from ${p.name}</span></div>` : ""}<div class="looks"><button class="chip" data-look="from">${esc(p ? p.name : "Australia")}</button><button class="chip" data-look="to">Cincinnati</button></div></div>
+      <div class="duo" style="margin-top:12px"><section class="card"><dl class="facts" style="margin:0"><div><dt>Dates</dt><dd>${NATS.dates}</dd></div><div><dt>Where</dt><dd>${NATS.venue}<br />${NATS.place}</dd></div><div><dt>Fly into</dt><dd>Cincinnati (CVG)</dd></div>${p ? `<div><dt>Time difference</dt><dd>${h} hours behind ${p.name}</dd></div>` : ""}</dl></section><section class="card"><dl class="facts" style="margin:0">${[["Flying from", p ? "" : a.state], ["Umpires", a.disciplines.map(cap).join(", ")], ["League", a.league], ["Experience", a.years], ["Highest level", a.level], ["USAFL Nationals", a.been]].filter((r) => r[1]).map((r) => `<div><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join("")}</dl></section></div>
+      <div class="duo" style="margin-top:12px"><section class="card">${art("calendar", "sm")}<h2 class="sect">The weekend</h2>${plan(WEEKEND)}</section><section class="card">${art("suitcase", "sm")}<h2 class="sect">Flights, stay and food</h2>${plan(COSTS.concat([FOOD]))}</section><section class="card">${art("footy", "sm")}<h2 class="sect">Football</h2>${plan(GAMES)}</section><section class="card">${art("chat", "sm")}<h2 class="sect">Questions</h2>${plan(ASK)}</section></div>
+      <div class="duo orgs" style="margin-top:12px">${ORGS.map((g) => `<section class="card org ${g.tone}"><img src="${g.logo}" width="${g.w}" height="${g.h}" alt="" /><h2>${g.name}</h2><div class="acts">${g.links.map((l) => `<a class="btn slim" href="${l[1]}" target="_blank" rel="noopener">${l[0]} ${icon("arrow-right", "sm")}</a>`).join("")}</div></section>`).join("")}</div>`;
+  }
+  const tripGlobeKm = (p) => { const r = Math.PI / 180, [a, b] = p.at, c = -84.67, d = 39.05; return Math.acos(Math.sin(b * r) * Math.sin(d * r) + Math.cos(b * r) * Math.cos(d * r) * Math.cos((a - c) * r)) * 6371; };
+
+  // ---------- committee: applications ----------
+  const STATUS = { submitted: "New", under_review: "In review", approved: "Approved", declined: "Declined", withdrawn: "Withdrawn" };
+  const waiting = (a) => a.status === "submitted" || a.status === "under_review";
+  const stageKey = (a) => (a.stage == null ? "none" : String(a.stage)), stageName = (a) => (a.stage == null ? "Hasn't said yet" : STAGES[a.stage][0]);
+  // Everyone coming from Australia, by how sure they are. Pick a group to see just them and email them together.
+  function stageBoard(list) {
+    const all = S.applications.filter((a) => a.track), groups = [3, 2, 1, 0].map((i) => [String(i), STAGES[i][0]]).concat(all.some((a) => a.stage == null) ? [["none", "Hasn't said yet"]] : []), to = list.map((a) => a.email).filter(Boolean);
+    return all.length ? `<section class="card stages"><div class="split">${groups.map(([k, label]) => { const n = all.filter((a) => stageKey(a) === k).length; return `<button data-ui="stage=${ui.stage === k ? "" : k}" aria-pressed="${ui.stage === k}" class="st-${k}"><b>${n}</b><span>${label}</span></button>`; }).join("")}</div>${to.length ? `<a class="btn" href="mailto:?bcc=${encodeURIComponent(to.join(","))}&subject=${encodeURIComponent("USAFL Nationals 2027")}">${icon("mail", "sm")} Email ${ui.stage ? (to.length === 1 ? "this umpire" : `these ${to.length}`) : to.length === 1 ? "them" : `all ${to.length}`}</a>` : ""}</section>` : "";
+  }
   let appsLive = false, appsError = "";
   function answerPairs(a) {
-    if (a.track === "nationals-2027") return [["Home state", (AIRPORT[a.state] || ["", a.state])[1]], ["League", a.league], ["Umpires", (a.disciplines || []).map(cap).join(", ")], ["Experience", a.years], ["Highest level", a.level], ["USAFL Nationals", a.been], ["Heard about us from", a.heard], ["Anything else", a.note]].filter((p) => p[1]);
+    if (a.track === "nationals-2027") return [["From", a.state && PORTS[a.state] ? PORTS[a.state].state : a.state], ["League", a.league], ["Umpires", (a.disciplines || []).map(cap).join(", ")], ["Experience", a.years], ["Highest level", a.level], ["USAFL Nationals", a.been], ["Heard about us from", a.heard], ["Anything else", a.note]].filter((p) => p[1]);
     return Object.keys(a).filter((k) => k !== "track" && a[k] !== "" && a[k] != null).map((k) => [cap(k.replace(/_/g, " ")), Array.isArray(a[k]) ? a[k].join(", ") : String(a[k])]);
   }
-  // Real applications for the committee: applications + the applicant's profile + committee notes.
   async function loadApplications() {
-    const apps = await Hub.allApplications();
-    const notes = await Hub.notesFor([...new Set(apps.map((a) => a.user_id))]);
-    const ids = [...new Set(apps.flatMap((a) => [a.user_id, a.reviewed_by]).concat(notes.map((n) => n.author_id)).filter(Boolean))];
-    const people = {}; (await Hub.profilesByIds(ids)).forEach((p) => { people[p.id] = p; });
-    SAMPLE.applications = apps.map((a) => {
-      const p = people[a.user_id] || {}, an = a.answers || {};
-      const disc = (an.disciplines && an.disciplines.length ? an.disciplines : p.disciplines || []).filter((d) => d !== "coach");
-      return { id: a.id, user_id: a.user_id, live: true, role: p.role, track: an.track || "", name: p.full_name || p.email || "No name yet", email: p.email || "",
-        where: [p.city, p.state, p.country && p.country !== "USA" ? p.country : ""].filter(Boolean).join(", ") || "Location not given",
-        wants: disc[0] || "", wantsAll: disc.map(cap).join(", ") || "Not given", days: daysSince(a.submitted_at || a.created_at), status: a.status, club: p.home_club || "Not given",
-        answers: answerPairs(an), decided_days: a.reviewed_at ? daysSince(a.reviewed_at) : 0, decided_by: (people[a.reviewed_by] || {}).full_name || "the committee", decision_message: a.decision_message || "",
+    const apps = await Hub.allApplications(), notes = await Hub.notesFor([...new Set(apps.map((a) => a.user_id))]), people = {};
+    (await Hub.profilesByIds([...new Set(apps.flatMap((a) => [a.user_id, a.reviewed_by]).concat(notes.map((n) => n.author_id)).filter(Boolean))])).forEach((p) => { people[p.id] = p; });
+    S.applications = apps.map((a) => {
+      const p = people[a.user_id] || {}, an = a.answers || {}, disc = (an.disciplines && an.disciplines.length ? an.disciplines : p.disciplines || []).filter((d) => d !== "coach");
+      return { id: a.id, user_id: a.user_id, live: true, role: p.role, photo: Hub.photoUrl(p.avatar_path), track: an.track || "", arrive: a.arrive_on, leave: a.leave_on, stage: a.travel_stage, stage_days: a.travel_stage_at ? daysSince(a.travel_stage_at) : null, name: p.full_name || p.email || "No name yet", email: p.email || "", where: [p.city, p.state, p.country && p.country !== "USA" ? p.country : ""].filter(Boolean).join(", ") || "Location not given",
+        wants: disc[0] || "", wantsAll: disc.map(cap).join(", ") || "Not given", days: daysSince(a.submitted_at || a.created_at), status: a.status, club: p.home_club || "Not given", answers: answerPairs(an), decided_days: a.reviewed_at ? daysSince(a.reviewed_at) : 0, decided_by: (people[a.reviewed_by] || {}).full_name || "the committee", decision_message: a.decision_message || "",
         notes: notes.filter((n) => n.user_id === a.user_id).map((n) => ({ author: (people[n.author_id] || {}).full_name || "Committee", days: daysSince(n.created_at), body: n.body })) };
     });
     appsLive = true; appsError = "";
   }
-  const refreshApplications = () => loadApplications().catch(() => { appsError = "Couldn't refresh the list. Showing what loaded last."; }).then(() => { if (route() === "applications" || route() === "home") render(); });
-  // Writes a decision that is already showing on screen; puts it back if the save fails.
-  function saveDecision(app, was) {
-    if (!app.live) return;
-    const ok = app.status === "approved";
-    Hub.patchApplication(app.id, { status: app.status, decision_message: app.decision_message || null, reviewed_by: Hub.userId, reviewed_at: new Date().toISOString() })
-      .then(() => (ok && !app.track && app.role === "applicant" ? Hub.setRole(app.user_id, "umpire").then(() => { app.role = "umpire"; app.promoted = true; }) : null))
-      .catch(() => { Object.assign(app, was); hideToast(); render(); showToast("Couldn't save that decision. Try again."); });
+  const refreshApplications = () => loadApplications().catch(() => { appsError = "Couldn't refresh the list. Showing what loaded last."; }).then(() => { if (route() === "applications" && !parts()[1]) render(); });
+  // Every Nationals 2027 EOI. Search and the discipline filter narrow the list; email or copy anyone straight from it.
+  const discsOf = (a) => (a.wantsAll || a.wants || "").toLowerCase();
+  const natAll = () => S.applications.filter((a) => a.track);
+  const natList = () => natAll().filter((a) => (!ui.stage || stageKey(a) === ui.stage) && (!ui.disc || discsOf(a).includes(ui.disc))).sort((a, b) => a.days - b.days);
+  const natFind = (a) => !ui.find || `${a.name} ${a.email} ${a.where}`.toLowerCase().includes(ui.find.trim().toLowerCase());
+  const reach = (a, big) => a.email ? (big ? `<div class="acts"><a class="btn main" href="mailto:${esc(a.email)}?subject=${encodeURIComponent("USAFL Nationals 2027")}">${icon("mail", "sm")} Email ${esc(a.name.split(" ")[0])}</a><button class="btn" data-copy="${esc(a.email)}">${icon("copy", "sm")} Copy email</button></div>`
+    : `<span class="reach"><a class="icon-btn" href="mailto:${esc(a.email)}?subject=${encodeURIComponent("USAFL Nationals 2027")}" aria-label="Email ${esc(a.name)}">${icon("mail", "sm")}</a><button class="icon-btn" data-copy="${esc(a.email)}" aria-label="Copy ${esc(a.name)}'s email">${icon("copy", "sm")}</button></span>`) : "";
+  function natRows() {
+    const cur = currentApp(), list = natList().filter(natFind);
+    return list.map((a) => `<div class="eoi"><a href="#/applications/${a.id}" ${cur && a.id === cur.id ? 'aria-current="true"' : ""}>${face(a.name, "soft", a.photo)}<span class="grow"><b>${esc(a.name)}</b><span class="sub">${esc(a.wantsAll || cap(a.wants) || "Not given")} · ${stageName(a)}</span></span></a>${reach(a)}</div>`).join("")
+      || `<p class="empty">${natAll().length ? "Nobody matches that" : "No EOIs yet"}</p>`;
   }
-  function undoDecision(app, was) {
-    if (!app.live) return;
-    Hub.patchApplication(app.id, { status: was.status, decision_message: null, reviewed_by: null, reviewed_at: null }).catch(() => showToast("Couldn't undo that. Reload and check."));
-    if (app.promoted) { app.promoted = false; app.role = "applicant"; Hub.setRole(app.user_id, "applicant").catch(() => {}); }
-  }
-
+  const currentApp = () => S.applications.find((a) => a.id === parts()[1]) || natList()[0];
   function viewApplications(id) {
-    const S = SAMPLE, all = S.applications;
-    const sets = appSets();
-    const list = sets[appFilter];
-    const picked = all.find((a) => a.id === id);
-    const cur = picked || list[0];
-    const first = (a) => a.name.split(" ")[0];
-    const oldest = sets.waiting[0];
-    const rows = list.map((a) => `
-      <a class="row pick" href="#/applications/${a.id}" ${cur && a.id === cur.id ? 'aria-current="true"' : ""}>
-        <div class="avatar">${esc(initials(a.name))}</div>
-        <div class="row-main"><b>${esc(a.name)}${trackChip(a)}</b><span>${esc(a.where)}</span></div>
-        <div class="row-aside">${isWaiting(a) ? ago(a.days) : `<span class="chip ${a.status}">${STATUS[a.status]}</span>`}</div>
-      </a>`).join("") || `<p class="empty">${appFilter === "waiting" ? "No applications are waiting. New ones show up here as soon as they're submitted." : appFilter === "visiting" ? "No Visiting Umpires yet. They show up here once they've made a profile." : appFilter === "all" ? "No applications yet." : "No decisions yet."}</p>`;
-
-    let decision = "";
-    if (cur && isWaiting(cur) && deciding && deciding.id === cur.id) {
-      const ok = deciding.kind === "approve";
-      decision = `<div class="decide">
-        <label for="msg"><b>Message to ${esc(first(cur))}</b><span>${ok ? (cur.track ? `Optional. ${esc(first(cur))} sees this when they next sign in, and their spot shows as confirmed.` : `Optional. ${esc(first(cur))} sees this when they next sign in, and moves to the umpire hub.`) : `${esc(first(cur))} sees this, so say why and whether they can apply again.`}</span></label>
-        <textarea id="msg" rows="3" ${decideError ? 'aria-invalid="true" aria-describedby="msg-err"' : ""}></textarea>
-        ${decideError ? `<p class="err" id="msg-err">${esc(decideError)}</p>` : ""}
-        <div class="acts"><button class="btn ${ok ? "go" : "stop"}" data-confirm>${ok ? "Approve application" : "Decline application"}</button><button class="btn quiet" data-cancel>Cancel</button></div>
-      </div>`;
-    } else if (cur && isWaiting(cur)) {
-      decision = `<div class="acts"><button class="btn go" data-decide="approve">${icon("check", "sm")} Approve</button><button class="btn quiet" data-decide="decline">Decline</button></div>`;
-    } else if (cur) {
-      decision = cur.status === "withdrawn" ? `<div class="decided"><b>Withdrawn by ${esc(first(cur))}</b><p>Nothing to decide unless they send it again.</p></div>`
-        : `<div class="decided ${cur.status}"><b>${STATUS[cur.status]} ${ago(cur.decided_days).toLowerCase()} by ${esc(cur.decided_by)}</b>${cur.decision_message ? `<p>${esc(cur.decision_message)}</p>` : "<p>No message was sent.</p>"}</div>`;
-    }
-
-    const detail = cur ? `
-      <article class="panel detail">
-        <a class="back" href="#/applications">${icon("next", "sm")} All applications</a>
-        <header class="who">
-          <div class="avatar lg">${esc(initials(cur.name))}</div>
-          <div class="who-main"><h2>${esc(cur.name)}</h2><p>${esc(cur.where)}${cur.email ? " · " + esc(cur.email) : ""}</p></div>
-          ${cur.track ? `<span class="chip visit">Nationals 2027</span>` : ""}
-          <span class="chip ${cur.status}">${STATUS[cur.status]}</span>
-        </header>
-        <dl class="facts">
-          <div><dt>Applied</dt><dd>${ago(cur.days)}</dd></div>
-          <div><dt>Wants to umpire</dt><dd>${esc(cur.wantsAll || cap(cur.wants))}</dd></div>
-          <div><dt>${cur.track ? "League" : "Home club"}</dt><dd>${esc(cur.club)}</dd></div>
-        </dl>
-        ${decision}
-        <h3>Application</h3>
-        <dl class="answers">${cur.answers.map((qa) => `<div><dt>${esc(qa[0])}</dt><dd>${esc(qa[1])}</dd></div>`).join("") || `<p class="hint">No answers were given.</p>`}</dl>
-        <h3>Committee notes</h3>
-        ${cur.notes.map((n) => `<div class="note"><b>${esc(n.author)}</b><span>${ago(n.days)}</span><p>${esc(n.body)}</p></div>`).join("")}
-        <div class="add-note"><label class="sr" for="note">Add a note about ${esc(cur.name)}</label><textarea id="note" rows="2" placeholder="Add a note"></textarea><button class="btn quiet" data-add-note>Save note</button></div>
-      </article>` : "";
-
-    return `
-      <header class="page-head"><h1>Applications</h1>
-        <p class="sub">${sets.waiting.length ? `${sets.waiting.length} waiting. The oldest came in ${ago(oldest.days).toLowerCase()}.` : "Nothing is waiting on you."}</p>
-        ${appsError ? `<p class="notice" role="status">${esc(appsError)}</p>` : ""}</header>
-      <div class="review ${picked ? "picked" : ""}">
-        <section class="panel list" aria-label="Applications">
-          <div class="seg" role="group" aria-label="Show">${[["waiting", `Waiting ${sets.waiting.length}`], ["visiting", `Nationals 2027${sets.visiting.length ? " " + sets.visiting.length : ""}`], ["decided", "Decided"], ["all", "All"]].map((f) => `<button data-filter="${f[0]}" aria-pressed="${f[0] === appFilter}">${f[1]}</button>`).join("")}</div>
-          ${rows}
-        </section>
-        ${detail}
-      </div>`;
+    const cur = currentApp(), n = natAll().length;
+    return title("Nationals 2027", `<span class="tag num">${plural(n, "EOI")}</span>`) + (appsError ? `<p class="said" role="status" style="margin:0 0 24px">${esc(appsError)}</p>` : "") + stageBoard(natList()) +
+      `<div class="finder"><label class="search">${icon("search")}<span class="sr">Search EOIs</span><input type="search" id="eoi-q" placeholder="Search by name or email" value="${esc(ui.find)}" /></label>${seg("disc", [["", "All"], ["field", "Field"], ["boundary", "Boundary"], ["goal", "Goal"]])}</div>
+      <div class="inbox ${id ? "picked" : ""}"><div class="rows list" id="eoi-rows">${natRows()}</div>
+      ${cur ? `<article class="sheet-like"><a class="btn slim back" href="#/applications" style="margin-bottom:20px">${icon("chevron-left", "sm")} All</a><div class="person">${face(cur.name, "", cur.photo)}<div><h2>${esc(cur.name)}</h2><p>${esc(cur.where)}${cur.email ? `<br />${esc(cur.email)}` : ""}</p></div></div>${reach(cur, true)}
+        <dl class="qa" style="margin-top:24px"><div><dt>Coming to Nationals</dt><dd>${stageName(cur)}${cur.stage != null && cur.stage_days != null ? `<br /><span style="color:var(--ink-2);font-weight:400">Updated ${ago(cur.stage_days).toLowerCase()}</span>` : ""}</dd></div><div><dt>In Cincinnati</dt><dd>${cur.arrive && cur.leave ? `${dayName(cur.arrive)} to ${dayName(cur.leave)}, ${plural(nightsIn(cur.arrive, cur.leave), "night")}` : "No dates yet"}</dd></div><div><dt>Wants to umpire</dt><dd>${esc(cur.wantsAll || cap(cur.wants))}</dd></div>${cur.answers.filter((q) => q[0] !== "Umpires").map((q) => `<div><dt>${esc(q[0])}</dt><dd>${esc(q[1])}</dd></div>`).join("")}<div><dt>EOI sent</dt><dd>${ago(cur.days)}</dd></div></dl>
+        <h3>Committee notes</h3>${cur.notes.map((n) => `<div class="note-item"><b>${esc(n.author)}</b><span>${ago(n.days)}</span><p>${esc(n.body)}</p></div>`).join("")}<div class="stack" style="margin-top:12px"><label class="field"><span class="sr">Add a note</span><textarea id="note" rows="2" placeholder="Add a note"></textarea></label><div><button class="btn slim" data-note>Save note</button></div></div></article>` : ""}</div>`;
   }
 
-
-  // ---------- committee: documents to check ----------
-  let docFilter = "waiting", docOpen = null;
-  const docSel = new Set();
-  const expires = (e) => { const d = new Date(e.completed); d.setMonth(d.getMonth() + e.renew_months); return d; };
-  const DOC_STATUS = { pending_review: "Waiting", approved: "Approved", rejected: "Sent back" };
+  // ---------- committee: documents ----------
+  const docSel = new Set(), memSel = new Set();
   function viewDocuments() {
-    const S = SAMPLE, waiting = S.docsWaiting, list = docFilter === "waiting" ? waiting : S.evidence.filter((e) => e.status !== "pending_review");
-    const rows = list.map((e) => {
-      const exp = expires(e), lapsed = exp < today, open = docOpen === e.id, pending = e.status === "pending_review";
-      return `
-      <div class="doc ${docSel.has(e.id) ? "sel" : ""}" data-doc="${e.id}">
-        ${pending ? `<input type="checkbox" data-doc-check="${e.id}" ${docSel.has(e.id) ? "checked" : ""} aria-label="Select ${esc(e.item)} from ${esc(e.name)}" />` : "<span></span>"}
-        <div class="doc-who"><div class="avatar">${esc(initials(e.name))}</div><div class="row-main"><b>${esc(e.name)}</b><span>${esc(e.item)}</span></div></div>
-        <button class="doc-file" data-doc-view="${e.id}" aria-expanded="${open}">${icon("file", "sm")}<span>${esc(e.file)}</span></button>
-        <div class="doc-col">${dayMonth(e.completed)}</div>
-        <div class="doc-col ${lapsed ? "lapsed" : ""}">${lapsed ? "Expired " : ""}${fmt(exp, { day: "numeric", month: "short", year: "numeric" })}</div>
-        <div class="doc-acts">${pending
-          ? `<button class="btn go" data-doc-act="approved" data-id="${e.id}">Approve</button><button class="btn quiet" data-doc-act="rejected" data-id="${e.id}">Send back</button>`
-          : `<span class="chip ${e.status}">${DOC_STATUS[e.status]}</span><span class="row-aside">${ago(e.reviewed_days)}</span>`}</div>
-        ${open ? `<div class="doc-open">
-          <div class="doc-preview">${icon("file")}<p>${esc(e.file)}</p><span>The uploaded file shows here once storage is connected.</span></div>
-          <dl class="facts"><div><dt>Uploaded</dt><dd>${ago(e.days)}</dd></div><div><dt>Completed</dt><dd>${fmt(e.completed, { day: "numeric", month: "short", year: "numeric" })}</dd></div><div><dt>Renews every</dt><dd>${e.renew_months} months</dd></div><div><dt>Expires</dt><dd class="${lapsed ? "lapsed" : ""}">${fmt(exp, { day: "numeric", month: "short", year: "numeric" })}</dd></div></dl>
-          ${lapsed && pending ? `<p class="err">This certificate has already expired. Send it back and ask for a current one.</p>` : ""}
-        </div>` : ""}
-      </div>`;
-    }).join("");
-    return `
-      <header class="page-head"><h1>Documents</h1>
-        <p class="sub">${waiting.length ? `${waiting.length} waiting to be checked.` : "Every document has been checked."}</p></header>
-      <section class="panel docs">
-        <div class="docs-top">
-          <div class="seg" role="group" aria-label="Show">${[["waiting", `Waiting ${waiting.length}`], ["checked", "Checked"]].map((f) => `<button data-doc-filter="${f[0]}" aria-pressed="${f[0] === docFilter}">${f[1]}</button>`).join("")}</div>
-        </div>
-        ${list.length ? `<div class="doc doc-head">
-          ${docFilter === "waiting" ? `<input type="checkbox" data-doc-all aria-label="Select all waiting documents" />` : "<span></span>"}
-          <div>Member</div><div>File</div><div class="doc-col">Completed</div><div class="doc-col">Expires</div><div></div>
-        </div>${rows}` : `<p class="empty">${docFilter === "waiting" ? "Nothing to check. New uploads land here as members add them." : "Nothing has been checked yet."}</p>`}
-      </section>
-      <div id="bulk" role="region" aria-label="Selected documents"></div>`;
-  }
-  function syncBulk() {
-    const bar = $("#bulk"); if (!bar) return;
-    const n = docSel.size, total = SAMPLE.docsWaiting.length, all = $("[data-doc-all]");
-    document.querySelectorAll("[data-doc]").forEach((r) => r.classList.toggle("sel", docSel.has(r.dataset.doc)));
-    if (all) { all.checked = n > 0 && n === total; all.indeterminate = n > 0 && n < total; }
-    bar.classList.toggle("on", n > 0);
-    bar.innerHTML = n ? `<span>${n} selected</span><button class="solid" data-bulk="approved">Approve</button><button data-bulk="rejected">Send back</button><button data-bulk-clear aria-label="Clear selection">${icon("x", "sm")}</button>` : "";
+    const w = S.docsWaiting, open = ui.docs === "waiting", list = open ? w : S.evidence.filter((e) => e.status !== "pending_review");
+    return title("Documents", seg("docs", [["waiting", "Waiting", w.length], ["checked", "Checked"]])) + `<ul class="rows docs">${list.map((e) => { const x = plus(e.completed, e.renew_months), late = x < today; return `<li>${open ? `<input type="checkbox" data-doc="${e.id}" ${docSel.has(e.id) ? "checked" : ""} aria-label="Select ${esc(e.item)} from ${esc(e.name)}" />` : ""}<span class="grow"><b>${esc(e.name)}</b><span class="sub">${esc(e.item)}</span></span><span class="file">${icon("file-text", "sm")}${esc(e.file)}</span><span class="w-exp ${late ? "late" : "sub"}">${late ? "Expired" : "Good until"} ${my(x)}</span>${open ? `<span class="acts"><button class="btn slim" data-docact="rejected" data-id="${e.id}">Send back</button><button class="btn slim ink" data-docact="approved" data-id="${e.id}">Approve</button></span>` : `<span class="tag ${e.status === "approved" ? "ok" : ""}">${e.status === "approved" ? "Approved" : "Sent back"}</span>`}</li>`; }).join("") || `<li><p class="empty" style="padding:0">Nothing to check</p></li>`}</ul>`;
   }
   function decideDocs(ids, status) {
-    const docs = SAMPLE.evidence.filter((e) => ids.includes(e.id));
-    if (!docs.length) return;
-    docs.forEach((e) => { e.status = status; e.reviewed_days = 0; });
-    docSel.clear(); docOpen = null;
-    const verb = status === "approved" ? "Approved" : "Sent back";
-    render();
-    showToast(docs.length === 1 ? `${verb} ${docs[0].name}'s ${docs[0].item.toLowerCase().replace("safesport", "SafeSport")}` : `${verb} ${docs.length} documents`,
-      () => { docs.forEach((e) => { e.status = "pending_review"; delete e.reviewed_days; }); docFilter = "waiting"; go("#/compliance"); });
-  }
-
-  // ---------- shared page parts ----------
-  const ui = { appts: "upcoming", mem: "all", q: "", memOpen: null, assigning: false };
-  const memSel = new Set();
-  const full = (d) => fmt(d, { day: "numeric", month: "short", year: "numeric" });
-  const plus = (d, months) => { const x = new Date(d); x.setMonth(x.getMonth() + months); return x; };
-  const head = (title, sub) => `<header class="page-head"><h1>${esc(title)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ""}</header>`;
-  const seg = (key, opts) => `<div class="seg" role="group" aria-label="Show">${opts.map((o) => `<button data-set="${key}=${o[0]}" aria-pressed="${o[0] === ui[key]}">${o[1]}</button>`).join("")}</div>`;
-  const dayBlock = (d, next) => `<div class="day ${next ? "next" : ""}"><small>${fmt(d, { month: "short" })}</small><span class="num">${d.getDate()}</span></div>`;
-  const dchip = (d) => (d ? `<span class="chip ${d}">${cap(d)}</span>` : `<span class="chip">All umpires</span>`);
-  const PROFILE_FIELDS = [["full_name", "full name"], ["preferred_name", "preferred name"], ["phone", "phone number"], ["city", "city"], ["home_club", "home club"]];
-  function profileGaps() { return PROFILE_FIELDS.filter((f) => !SAMPLE.profile[f[0]]).map((f) => f[1]); }
-  function profilePct() { return Math.round((1 - profileGaps().length / PROFILE_FIELDS.length) * 100); }
-
-  // ---------- umpire: appointments ----------
-  function viewAppointments() {
-    const S = SAMPLE, up = S.appointments, next = up[0];
-    const games = S.gamesByMonth.reduce((n, p) => n + p[1], 0);
-    const row = (a, isNext, past) => `
-      <div class="row">${dayBlock(a.starts_at, isNext)}
-        <div class="row-main"><b>${esc(a.match)}</b><span>${fmt(a.starts_at, { weekday: "short" })} ${time(a.starts_at)}, ${esc(a.venue)}${past ? ", " + esc(a.event) : ""}</span>${a.with ? `<span>With ${esc(a.with.join(" and "))}</span>` : ""}</div>
-        <span class="chip ${a.position}">${cap(a.position)}</span>
-      </div>`;
-    let body;
-    if (ui.appts === "upcoming") {
-      const groups = [];
-      up.forEach((a) => { let g = groups.find((x) => x.event === a.event); if (!g) groups.push((g = { event: a.event, items: [] })); g.items.push(a); });
-      body = groups.map((g) => `<section class="panel"><div class="panel-top"><h2>${esc(g.event)}</h2><span class="when">${fmt(g.items[0].starts_at, { weekday: "long", month: "short", day: "numeric" })}</span></div>
-        ${g.items.map((a) => row(a, a === next)).join("")}</section>`).join("");
-    } else {
-      body = `<section class="panel">${S.pastGames.map((a) => row(a, false, true)).join("")}</section>`;
-    }
-    return head("Appointments", `${up.length} coming up. The next is ${fmt(next.starts_at, { weekday: "long" })} at ${time(next.starts_at)}, ${next.venue}.`) + `
-      <div class="page-tools">${seg("appts", [["upcoming", `Upcoming ${up.length}`], ["past", "Past"]])}</div>
-      <div class="split">
-        <div class="stack">${body}</div>
-        <section class="panel tally">
-          <div class="panel-top"><h2>This year</h2></div>
-          <div class="big num">${games}</div><p class="unit">games umpired</p>
-          ${bars(S.gamesByMonth)}
-          <div class="axis"><span>${S.gamesByMonth[0][0]}</span><span>${S.gamesByMonth[S.gamesByMonth.length - 1][0]}</span></div>
-          ${S.accreditations.map((a) => `<div class="kv"><span>${cap(a.discipline)}</span><b>${a.games} games</b></div>`).join("")}
-        </section>
-      </div>`;
-  }
-
-  // ---------- umpire: accreditation ----------
-  function viewAccreditation() {
-    const S = SAMPLE;
-    const card = (d) => {
-      const a = S.accreditations.find((x) => x.discipline === d);
-      if (!a) return `<section class="panel acc off">${dchip(d)}<div class="big num">Not yet</div>${pips(["", "", ""])}<p>You aren't accredited as a ${cap(d)} Umpire. Ask your coach about an assessment.</p></section>`;
-      return `<section class="panel acc">${dchip(d)}<div class="big num">Level ${a.level}</div>${pips(Array.from({ length: a.of }, (_, i) => (i < a.level ? "on" : "")))}
-        <dl class="facts"><div><dt>Awarded</dt><dd>${full(a.awarded_on)}</dd></div><div><dt>Valid to</dt><dd>${full(a.expires_on)}</dd></div><div><dt>Games this year</dt><dd>${a.games}</dd></div></dl></section>`;
-    };
-    const soonest = S.accreditations.slice().sort((a, b) => a.expires_on - b.expires_on)[0];
-    return head("Accreditation", `You're accredited in ${S.accreditations.length} of 3 disciplines. ${cap(soonest.discipline)} is the first to renew, in ${monthYear(soonest.expires_on)}.`) + `
-      <div class="acc-grid">${["field", "boundary", "goal"].map(card).join("")}</div>
-      <section class="panel"><div class="panel-top"><h2>History</h2></div>
-        ${S.accHistory.map((h) => `<div class="row"><div class="row-main"><b>${cap(h.discipline)} Level ${h.level}</b><span class="wrap2">Awarded by ${esc(h.by)}${h.notes ? ". " + esc(h.notes) : ""}</span></div><div class="row-aside">${full(h.awarded_on)}</div></div>`).join("")}
-      </section>`;
-  }
-
-  // ---------- umpire: compliance ----------
-  const REQ_STATE = { approved: "Approved", pending_review: "With the committee", missing: "Needed" };
-  function viewCompliance() {
-    const S = SAMPLE, done = S.compliance.filter((c) => c.status === "approved").length, need = S.compliance.filter((c) => c.status === "missing");
-    const rows = S.compliance.map((c) => {
-      const when = c.status === "approved" ? `Completed ${full(c.completed)}. Renew by ${full(plus(c.completed, c.renew_months))}.`
-        : c.status === "pending_review" ? `${esc(c.file)} uploaded today. The committee will check it.`
-        : `Due ${full(c.due)}.`;
-      const act = c.status === "missing" && c.requires_upload
-        ? `<label class="btn">${icon("up", "sm")} Upload certificate<input type="file" class="sr" accept=".pdf,image/*" data-upload="${c.id}" /></label>`
-        : `<span class="chip ${c.status}">${REQ_STATE[c.status]}</span>`;
-      return `<div class="req"><span class="state ${c.status}">${icon("check", "sm")}</span>
-        <div class="req-main"><b>${esc(c.name)}</b><p>${esc(c.description)}</p><small class="${c.status === "missing" ? "flag" : ""}">${when}</small></div>
-        <div class="req-act">${act}</div></div>`;
-    }).join("");
-    return head("Compliance", need.length ? `${done} of ${S.compliance.length} complete. ${need[0].name} is due ${dayMonth(need[0].due)}.` : done === S.compliance.length ? "Everything is current." : `${done} of ${S.compliance.length} approved. The rest is with the committee.`) + `
-      <section class="panel reqs">${pips(S.compliance.map((c) => (c.status === "approved" ? "on" : c.status === "missing" ? "wait" : "")))}${rows}</section>`;
-  }
-
-  // ---------- learning ----------
-  const MOD_PHOTO = { "Advantage and play on": ["ballup", "50% 25%"], "Holding the ball": ["between", "50% 45%"] };
-  function viewLearning() {
-    const S = SAMPLE;
-    return head("Learning", `${S.learning.length} modules assigned by your coach. The first is due ${fmt(S.learning[0].due_on, { weekday: "long" })}.`) + `
-      <div class="mods">${S.learning.map((m) => `
-        <section class="panel mod">
-          ${MOD_PHOTO[m.title] ? `<div class="mod-ph">${photo(MOD_PHOTO[m.title][0], "", MOD_PHOTO[m.title][1])}</div>` : ""}
-          <div class="mod-top">${dchip(m.discipline)}<span>${m.minutes} min</span></div>
-          <h2>${esc(m.title)}</h2><p>${esc(m.summary)}</p>
-          ${meter(m.done)}
-          <div class="mod-foot"><span>${m.done ? Math.round(m.done * 100) + "% done. " : ""}Due ${dayMonth(m.due_on)}</span><button class="btn" data-soon>${m.done ? "Continue" : "Start"}</button></div>
-        </section>`).join("")}</div>
-      <section class="panel"><div class="panel-top"><h2>Library</h2></div>
-        ${S.library.map((m) => `<div class="row"><div class="row-main"><b>${esc(m.title)}</b><span>${esc(m.summary)}</span></div>${dchip(m.discipline)}<div class="row-aside">${m.minutes} min</div>
-          ${m.done ? `<span class="chip approved">Done</span>` : `<button class="btn quiet" data-soon>Start</button>`}</div>`).join("")}
-      </section>`;
-  }
-  function viewLearningStaff() {
-    const M = SAMPLE.modules, a = M.reduce((n, m) => n + m.assigned, 0), c = M.reduce((n, m) => n + m.completed, 0), o = M.reduce((n, m) => n + m.overdue, 0);
-    return head("Learning", `${Math.round((c / a) * 100)}% of assigned modules are done. ${o} are overdue.`) + `
-      <section class="panel docs">
-        <div class="doc lrn doc-head"><div>Module</div><div>For</div><div>Completed</div><div class="doc-col">Overdue</div><div></div></div>
-        ${M.map((m) => `<div class="doc lrn">
-          <div class="row-main"><b>${esc(m.title)}</b><span>${m.minutes} min</span></div>
-          <div>${dchip(m.discipline)}</div>
-          <div class="prog">${m.assigned ? `${meter(m.completed / m.assigned)}<span>${m.completed} of ${m.assigned}</span>` : `<span>Not assigned yet</span>`}</div>
-          <div class="doc-col ${m.overdue ? "lapsed" : ""}">${m.overdue || "None"}</div>
-          <div class="doc-acts"><span class="chip ${m.published ? "approved" : ""}">${m.published ? "Published" : "Draft"}</span></div>
-        </div>`).join("")}
-      </section>
-      <p class="foot-note">To assign a module, tick members on the <a href="#/members">Members</a> page.</p>`;
-  }
-
-  // ---------- events ----------
-  function viewEvents() {
-    const S = SAMPLE, staff = role === "staff", list = S.events.filter((e) => staff || e.published);
-    let month = "";
-    const rows = list.map((e) => {
-      const m = fmt(e.starts_on, { month: "long", year: "numeric" }), mine = S.appointments.filter((a) => a.event === e.name).length;
-      const lead = m !== month ? `<h3 class="month">${m}</h3>` : ""; month = m;
-      const when = e.ends_on ? `${fmt(e.starts_on, { weekday: "short" })} ${dayMonth(e.starts_on)} to ${fmt(e.ends_on, { weekday: "short" })} ${dayMonth(e.ends_on)}` : fmt(e.starts_on, { weekday: "long" });
-      const aside = staff ? `${e.published ? "" : `<span class="chip">Draft</span>`}<div class="row-aside">${e.appointed ? e.appointed + " appointed" : "No appointments yet"}</div>`
-        : mine ? `<a class="chip field" href="#/appointments">You're on ${mine} ${mine === 1 ? "game" : "games"}</a>` : "";
-      return `${lead}<div class="row">${dayBlock(e.starts_on)}<div class="row-main"><b>${esc(e.name)}</b><span>${when}, ${esc(e.location)}</span>${e.description ? `<span>${esc(e.description)}</span>` : ""}</div>${aside}</div>`;
-    }).join("");
-    const first = list[0];
-    return head("Events", `${list.length} on the calendar. ${first.name} is first, on ${fmt(first.starts_on, { weekday: "long" })} ${dayMonth(first.starts_on)}.`) + `<section class="panel cal">${rows}</section>`;
-  }
-
-  // ---------- announcements ----------
-  const AUDIENCE = { "": "Everyone", umpire: "Umpires", applicant: "Prospective Umpires" };
-  function viewAnnouncements() {
-    const staff = role === "staff";
-    const list = visibleNews().slice().sort((a, b) => (b.draft ? 1 : 0) - (a.draft ? 1 : 0) || (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || a.days - b.days);
-    const compose = staff ? `<section class="panel compose">
-        <div class="panel-top"><h2>New announcement</h2></div>
-        <label class="fld"><span>Title</span><input type="text" id="an-title" /></label>
-        <label class="fld"><span>Message</span><textarea id="an-body" rows="4"></textarea></label>
-        <div class="compose-foot">
-          <label class="fld inline"><span>Send to</span><select id="an-aud">${Object.keys(AUDIENCE).map((k) => `<option value="${k}">${AUDIENCE[k]}</option>`).join("")}</select></label>
-          <label class="opt"><input type="checkbox" id="an-pin" /> Pin to the top</label>
-          <span class="grow"></span>
-          <button class="btn quiet" data-announce="draft">Save draft</button><button class="btn" data-announce="send">Send announcement</button>
-        </div>
-        <p class="err" id="an-err" hidden>Add a title and a message first.</p>
-      </section>` : "";
-    return head("Announcements", "") + `
-      <div class="feed">${compose}${list.map((a) => `
-        <article class="panel post">
-          <div class="post-meta">${a.draft ? `<span class="chip under_review">Draft</span>` : ""}${a.pinned ? `<span class="pinned">${icon("pin", "sm")} Pinned</span>` : ""}<span>${a.draft ? "Not sent" : ago(a.days)}</span>${staff ? `<span>To ${AUDIENCE[a.audience || ""].toLowerCase()}</span>` : ""}</div>
-          <h2>${esc(a.title)}</h2><p>${esc(a.body)}</p>
-          ${a.draft ? `<div class="acts"><button class="btn" data-send-draft="${SAMPLE.announcements.indexOf(a)}">Send announcement</button></div>` : ""}
-        </article>`).join("")}</div>`;
-  }
-
-  // ---------- profile ----------
-  function viewProfile() {
-    const P = SAMPLE.profile, gaps = profileGaps(), pct = profilePct();
-    const f = (id, label, type = "text", extra = "") => `<label class="fld"><span>${label}</span><input type="${type}" id="pf-${id}" value="${esc(P[id] || "")}" ${extra} /></label>`;
-    return head("Profile", "") + `
-      <div class="profile">
-        <section class="panel id-card">
-          <div class="avatar xl">${esc(initials(P.full_name))}</div>
-          <h2>${esc(P.full_name)}</h2><p>${esc(roleTitle())}</p><p>${esc([P.home_club, [P.city, P.state].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</p>
-          ${meter(pct / 100)}<small>${gaps.length ? `${pct}% complete. Add your ${esc(gaps[0])}.` : "Your profile is complete."}</small>
-        </section>
-        <section class="panel form-card">
-          <div class="form">
-            ${f("full_name", "Full name")}${f("preferred_name", "Preferred name")}
-            <label class="fld"><span>Email</span><input type="email" value="${esc(P.email)}" readonly /><small>You sign in with this. Ask the committee to change it.</small></label>
-            ${f("phone", "Phone", "tel", 'autocomplete="tel"')}
-            ${f("city", "City")}${f("state", "State")}
-            ${f("home_club", "Home club")}
-            <fieldset class="fld"><legend>Disciplines</legend><div class="opts">${["field", "boundary", "goal"].map((d) => `<label class="opt"><input type="checkbox" data-disc="${d}" ${P.disciplines.includes(d) ? "checked" : ""} /> ${cap(d)}</label>`).join("")}</div></fieldset>
-            <label class="fld full"><span>About you</span><textarea id="pf-bio" rows="3">${esc(P.bio)}</textarea></label>
-          </div>
-          <div class="acts"><button class="btn" data-save-profile>Save profile</button></div>
-        </section>
-      </div>`;
-  }
-
-  // ---------- prospective: application, getting started ----------
-  function viewApplication() {
-    const A = SAMPLE.application, order = ["draft", "submitted", "under_review", "approved"], names = ["Started", "Submitted", "With the committee", "Decision"];
-    const at = order.indexOf(A.status), gone = A.status === "withdrawn";
-    return head("Application", gone ? "You withdrew this application." : `Submitted ${ago(A.submitted_days).toLowerCase()}. It's with the committee now.`) + `
-      <div class="feed">
-        <section class="panel wide">
-          <div class="panel-top"><h2>Where it's up to</h2><span class="chip ${gone ? "" : A.status}">${gone ? "Withdrawn" : STATUS[A.status]}</span></div>
-          <ol class="steps">${names.map((n, i) => `<li class="${i < at ? "done" : i === at ? "now" : ""}"${i === at ? ' aria-current="step"' : ""}>${n}</li>`).join("")}</ol>
-          <p class="lede">${gone ? "The committee won't review it while it's withdrawn." : "The committee reviews applications every fortnight, and you'll get an email as soon as there's a decision."}</p>
-        </section>
-        <section class="panel post">
-          <div class="panel-top"><h2>Your answers</h2></div>
-          <dl class="answers">${A.answers.map((qa) => `<div><dt>${esc(qa[0])}</dt><dd>${esc(qa[1])}</dd></div>`).join("")}</dl>
-        </section>
-        <div class="acts">${gone ? `<button class="btn" data-withdraw="submitted">Send it again</button>` : `<button class="btn quiet" data-withdraw="withdrawn">Withdraw application</button>`}</div>
-      </div>`;
-  }
-  function viewStarted() {
-    const O = SAMPLE.onboarding, done = O.filter((o) => o.done).length;
-    return head("Getting started", done === O.length ? "All done. You're ready for your first game." : `${done} of ${O.length} done.`) + `
-      <div class="feed"><section class="panel reqs">${pips(O.map((o) => (o.done ? "on" : "")))}
-        ${O.map((o, i) => `<button class="check" role="checkbox" aria-checked="${o.done}" data-step="${i}"><span class="tick">${icon("check", "sm")}</span><span class="row-main"><b>${esc(o.title)}</b><span>${esc(o.body)}</span></span></button>`).join("")}
-      </section></div>`;
+    const docs = S.evidence.filter((e) => ids.includes(e.id)); if (!docs.length) return;
+    docs.forEach((e) => { e.status = status; e.reviewed_days = 0; }); docSel.clear(); render();
+    toast(`${status === "approved" ? "Approved" : "Sent back"} ${docs.length === 1 ? docs[0].name + "'s document" : docs.length + " documents"}`, () => { docs.forEach((e) => { e.status = "pending_review"; }); render(); });
   }
 
   // ---------- committee: members ----------
-  const REQ_NAMES = ["Rules test", "Background check", "Concussion course", "SafeSport"];
-  const COMP = { a: "on", p: "", m: "wait" }, COMP_WORD = { p: "waiting to be checked", m: "missing" };
-  const needsEye = (m) => /[^a]/.test(m.comp) || m.expiring > 0;
-  function memberList() {
-    const q = ui.q.trim().toLowerCase();
-    return SAMPLE.members.filter((m) => (ui.mem === "all" || (ui.mem === "attention" ? needsEye(m) : ui.mem in m.acc)) && (!q || (m.name + " " + m.club + " " + m.where).toLowerCase().includes(q)));
+  const REQ = ["Rules test", "Background check", "Concussion course", "SafeSport"];
+  const memIssues = (m) => m.comp.split("").map((c, i) => (c === "a" ? "" : `${REQ[i]} ${c === "p" ? "waiting to be checked" : "missing"}`)).filter(Boolean).concat(m.expiring ? [`Accreditation ends ${dm(inDays(m.expiring))}`] : []);
+  function memList() { const q = ui.q.trim().toLowerCase(); return S.members.filter((m) => (ui.mem === "all" || (ui.mem === "look" ? memIssues(m).length : ui.mem in m.acc)) && (!q || (m.name + " " + m.club + " " + m.where).toLowerCase().includes(q))); }
+  const memMail = () => { const to = memList().map((m) => m.email).filter(Boolean); return to.length ? `<a class="btn slim" href="mailto:?bcc=${encodeURIComponent(to.join(","))}&subject=${encodeURIComponent("USAFL Umpires")}">${icon("mail", "sm")} Email ${to.length === 1 ? "1 person" : `all ${to.length}`}</a>` : ""; };
+  const memRows = () => memList().map((m) => { const no = memIssues(m); return `<li><input type="checkbox" data-mem="${m.id}" ${memSel.has(m.id) ? "checked" : ""} aria-label="Select ${esc(m.name)}" /><button class="grow" data-member="${m.id}" style="display:flex;align-items:center;gap:16px;min-height:48px">${face(m.name)}<span class="grow"><b>${esc(m.name)}</b><span class="sub ${no.length ? "late" : ""}">${no.length ? esc(no[0]) : esc(m.club)}</span></span></button><span class="lv sub">${Object.keys(m.acc).map((d) => `${cap(d)}, ${LADDER[m.acc[d]]}`).join("<br />")}</span></li>`; }).join("") || `<li><p class="empty" style="padding:0">No one matches</p></li>`;
+  function viewMembers() { return title("Members", `<label class="search">${icon("search")}<span class="sr">Search members</span><input type="search" id="mem-q" placeholder="Search" value="${esc(ui.q)}" /></label>`) + `<div class="finder">${seg("mem", [["all", "All"], ["field", "Field"], ["boundary", "Boundary"], ["goal", "Goal"], ["look", "Needs a look", S.members.filter((m) => memIssues(m).length).length]])}<span id="mem-mail">${memMail()}</span></div><ul class="rows mem" id="mem-rows">${memRows()}</ul>`; }
+  function memberSheet(id) {
+    const m = S.members.find((x) => x.id === id), no = memIssues(m);
+    sheet(`<div class="person" style="margin:0">${face(m.name, "")}<div><h2 style="padding:0">${esc(m.name)}</h2><p>${esc(m.club)}</p></div></div><dl class="facts">${Object.keys(m.acc).map((d) => `<div><dt>${cap(d)} Umpire</dt><dd>${LADDER[m.acc[d]]}</dd></div>`).join("")}<div><dt>Games this year</dt><dd>${m.games}</dd></div><div><dt>Last game</dt><dd>${ago(m.last)}</dd></div>${m.assigned.length ? `<div><dt>Assigned</dt><dd>${esc(m.assigned.join(", "))}</dd></div>` : ""}</dl>${no.length ? `<div class="said"><b>Needs a look</b>${no.map(esc).join("<br />")}</div>` : ""}<div class="acts"><a class="btn" href="mailto:${esc(m.email)}">${icon("mail", "sm")} Email</a></div>`);
   }
-  function memberRows() {
-    const list = memberList();
-    if (!list.length) return `<p class="empty">No members match. Try a different name, club or city.</p>`;
-    return `<div class="doc mem doc-head"><input type="checkbox" data-mem-all aria-label="Select all members shown" /><div>Member</div><div>Accreditation</div><div>Compliance</div><div class="doc-col">Last game</div></div>` + list.map((m) => {
-      const ok = m.comp.split("").filter((c) => c === "a").length, open = ui.memOpen === m.id;
-      const issues = m.comp.split("").map((c, i) => (c === "a" ? "" : `${REQ_NAMES[i]} is ${COMP_WORD[c]}`)).filter(Boolean);
-      if (m.expiring) issues.push(`Accreditation expires on ${dayMonth(inDays(m.expiring))}`);
-      return `<div class="doc mem ${memSel.has(m.id) ? "sel" : ""}" data-mem="${m.id}">
-        <input type="checkbox" data-mem-check="${m.id}" ${memSel.has(m.id) ? "checked" : ""} aria-label="Select ${esc(m.name)}" />
-        <button class="doc-who" data-mem-view="${m.id}" aria-expanded="${open}"><div class="avatar">${esc(initials(m.name))}</div><div class="row-main"><b>${esc(m.name)}${m.role !== "umpire" ? ` <span class="chip">${m.role === "admin" ? "Committee" : "Coach"}</span>` : ""}</b><span>${esc(m.club)}, ${esc(m.where)}</span></div></button>
-        <div class="chips">${Object.keys(m.acc).map((d) => `<span class="chip ${d}">${cap(d)} ${m.acc[d]}</span>`).join("")}</div>
-        <div class="prog">${pips(m.comp.split("").map((c) => COMP[c]))}<span class="${ok < 4 ? "flag" : ""}">${ok} of 4</span></div>
-        <div class="doc-col">${ago(m.last)}</div>
-        ${open ? `<div class="mem-open">
-          <dl class="facts"><div><dt>Email</dt><dd>${esc(m.email)}</dd></div><div><dt>Games this year</dt><dd>${m.games}</dd></div><div><dt>Last game</dt><dd>${ago(m.last)}</dd></div><div><dt>Learning assigned</dt><dd>${m.assigned.length ? esc(m.assigned.join(", ")) : "None"}</dd></div></dl>
-          ${issues.length ? `<ul class="issues">${issues.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="hint">Nothing outstanding.</p>`}
-        </div>` : ""}
-      </div>`;
-    }).join("");
-  }
-  function viewMembers() {
-    const S = SAMPLE, total = S.roster.field + S.roster.boundary + S.roster.goal, eye = S.members.filter(needsEye).length;
-    return head("Members", `${total} active umpires. This preview lists ${S.members.length} of them, and ${eye} need a look.`) + `
-      <section class="panel docs">
-        <div class="docs-top tools">
-          ${seg("mem", [["all", "All"], ["field", "Field"], ["boundary", "Boundary"], ["goal", "Goal"], ["attention", `Needs a look ${eye}`]])}
-          <label class="search">${icon("search", "sm")}<span class="sr">Search members</span><input type="search" id="mem-q" placeholder="Search name, club or city" value="${esc(ui.q)}" /></label>
-        </div>
-        <div id="mem-rows">${memberRows()}</div>
-      </section>
-      <div id="bulk" role="region" aria-label="Selected members"></div>`;
-  }
-  function syncMembers() {
-    const bar = $("#bulk"); if (!bar) return;
-    const shown = memberList().map((m) => m.id), n = memSel.size, all = $("[data-mem-all]");
-    document.querySelectorAll("[data-mem]").forEach((r) => r.classList.toggle("sel", memSel.has(r.dataset.mem)));
-    const picked = shown.filter((id) => memSel.has(id)).length;
-    if (all) { all.checked = picked > 0 && picked === shown.length; all.indeterminate = picked > 0 && picked < shown.length; }
-    if (!n) ui.assigning = false;
-    bar.classList.toggle("on", n > 0); bar.classList.toggle("menu", ui.assigning);
-    bar.innerHTML = !n ? "" : ui.assigning
-      ? `<span>Assign to ${n}</span>${SAMPLE.modules.filter((m) => m.published).map((m) => `<button data-mem-module="${esc(m.title)}">${esc(m.title)}</button>`).join("")}<button data-mem-back aria-label="Back">${icon("x", "sm")}</button>`
-      : `<span>${n} selected</span><button class="solid" data-mem-assign>Assign learning</button><button data-mem-clear aria-label="Clear selection">${icon("x", "sm")}</button>`;
+  const assignSheet = () => sheet(`<h2>Assign training to ${plural(memSel.size, "umpire")}</h2><div class="opts" style="margin-top:20px">${TRAINING.filter((m) => !m.visitor).map((m) => `<button class="choice" data-assign="${m.id}"><span class="grow">${esc(m.title)}<small>${modMeta(m)}</small></span>${icon("chevron-right")}</button>`).join("")}</div>`);
+  function syncBulk() {
+    const b = $("#bulk"), docs = route() === "documents", sel = docs ? docSel : route() === "members" ? memSel : new Set(), on = mode !== "gate" && role === "staff" && sel.size > 0;
+    b.classList.toggle("on", on); if (!on) return;
+    b.innerHTML = `<span class="num">${sel.size} selected</span>${docs ? `<button class="btn" data-bulk="rejected">Send back</button><button class="btn main" data-bulk="approved">Approve</button>` : `<button class="btn main" data-assign-open>Assign training</button>`}<button class="icon-btn" data-bulk="clear" aria-label="Clear selection">${icon("x")}</button>`;
   }
 
-  // ---------- more (phones: everything that doesn't fit the bar) ----------
-  function viewMore() {
-    return head("More", "") + `<div class="feed"><section class="panel">${NAV[role].filter(Boolean).slice(3).map((n) => `<a class="row" href="#/${n[0]}">${icon(n[2])}<div class="row-main"><b>${n[1]}</b><span>${esc(STUBS[n[0]] || "")}</span></div>${icon("next", "sm")}</a>`).join("")}</section></div>`;
+  // ---------- sign in ----------
+  const linkError = (e) => (e.status === 429 ? "You've asked for a few already. Wait a minute, then try again." : e.status ? "We couldn't send that. Check the address and try again." : "You seem to be offline. Check your connection and try again.");
+  const PW_MIN = 8, isEmail = (v) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+  const pwField = (id, label, auto, extra = "") => `<div class="field pw"><label for="${id}">${label}</label>${extra}<div><input type="password" id="${id}" name="password" autocomplete="${auto}" autocapitalize="none" spellcheck="false" /><button type="button" data-peek="${id}" aria-label="Show password">Show</button></div></div>`;
+  function authError(e) {
+    if (!e.status) return "You seem to be offline. Check your connection and try again.";
+    if (e.status === 429) return "Too many tries. Wait a minute, then try again.";
+    return { invalid_credentials: "That email and password don't match", user_already_exists: "You already have an account with this email", email_exists: "You already have an account with this email", weak_password: "That password is too easy to guess. Try a longer one.", same_password: "That's already your password. Pick a different one.", email_address_invalid: "Check that email address", reauthentication_needed: "Sign out and back in, then try again" }[e.code] || "That didn't work. Try again in a moment.";
   }
-
-  const PAGES = {
-    appointments: { umpire: viewAppointments }, accreditation: { umpire: viewAccreditation },
-    compliance: { umpire: viewCompliance, staff: viewDocuments },
-    learning: { umpire: viewLearning, staff: viewLearningStaff },
-    events: { umpire: viewEvents, staff: viewEvents },
-    trip: { visitor: viewTrip }, ready: { visitor: viewReady },
-    announcements: { visitor: viewAnnouncements, applicant: viewAnnouncements, umpire: viewAnnouncements, staff: viewAnnouncements },
-    profile: { visitor: viewProfile, applicant: viewProfile, umpire: viewProfile, staff: viewProfile },
-    more: { visitor: viewMore, applicant: viewMore, umpire: viewMore, staff: viewMore },
-    application: { applicant: viewApplication }, "getting-started": { applicant: viewStarted },
-    applications: { staff: viewApplications }, members: { staff: viewMembers },
-  };
-
-  // ---------- render ----------
-  let lastCounts = {};
-  function renderSide() {
-    const r = route();
-    const live = role === "staff" ? { applications: SAMPLE.queue.length, compliance: SAMPLE.docsWaiting.length }
-      : role === "umpire" ? { compliance: SAMPLE.compliance.filter((c) => c.status === "missing").length, learning: SAMPLE.learning.length } : {};
-    const onMore = NAV[role].some((n, i) => n && i >= 3 && n[0] === r) || r === "more";
-    const count = (n) => (n[0] in live ? live[n[0]] : n[3]);
-    const prev = lastCounts; lastCounts = live;
-    const wasBumped = (n) => n[0] in live && n[0] in prev && prev[n[0]] !== live[n[0]];
-    $("#side").innerHTML = `
-      <a class="brand" href="#/home"><img src="icons/icon-192.png" alt="" /><div><b>USAFL Umpires</b><span>Hub</span></div></a>
-      <nav class="nav" aria-label="Main">
-        ${NAV[role].map((n, i) => n ? `<a href="#/${n[0]}" class="${i >= 3 ? "more" : ""}" ${n[0] === r ? 'aria-current="page"' : ""}>${icon(n[2])}<span>${n[1]}</span>${count(n) ? `<span class="count ${wasBumped(n) ? "bump" : ""}">${count(n)}</span>` : ""}</a>` : '<div class="gap"></div>').join("")}
-        <a href="#/more" class="more-link" ${onMore ? 'aria-current="page"' : ""}>${icon("dots")}<span>More</span></a>
-      </nav>
-      <a class="me" href="#/profile"><div class="avatar">${esc(initials(SAMPLE.profile.full_name))}</div><div><b>${esc(SAMPLE.profile.full_name)}</b><span>${esc(roleTitle())}</span></div></a>`;
+  // Someone who already has an account and types its password is simply signed in.
+  async function joinOrIn(email, pass, data) {
+    try { return await Hub.signUp(email, pass, BACK, data); }
+    catch (e) { if (e.code !== "user_already_exists" && e.code !== "email_exists") throw e; try { await Hub.signIn(email, pass); return "in"; } catch (x) { e.code = "user_already_exists"; throw e; } }
   }
-
-  function previewBar() {
-    const dark = document.documentElement.dataset.theme === "dark";
-    const isLive = mode === "live", canSwitch = !isLive || LIVE_ROLE[me.role] === "staff";
-    return `<div class="preview">
-      <p>${isLive ? `Signed in as ${esc(me.email)}. Your profile${appsLive ? " and Applications are" : " is"} live; the rest is sample data until it's connected.` : "Sample data. Nothing here is saved."}</p>
-      ${canSwitch ? `<div class="seg" role="group" aria-label="${isLive ? "View as" : "Preview as"}">${Object.keys(ROLES).map((k) => `<button data-role="${k}" aria-pressed="${k === role}">${ROLES[k].label}</button>`).join("")}</div>` : ""}
-      ${isLive ? `<button class="btn quiet" data-signout>Sign out</button>` : `<button class="btn quiet" data-signin>Sign in</button>`}
-      <button class="icon-btn" data-theme-toggle aria-label="Switch to ${dark ? "light" : "dark"} theme">${icon(dark ? "sun" : "moon")}</button>
-    </div>`;
+  // Safari and Firefox offer to save the password on their own; Chrome is surer when asked.
+  const offerToSave = (id, password, name) => { if (!NATIVE && window.PasswordCredential) navigator.credentials.store(new window.PasswordCredential({ id, password, name: name || id })).catch(() => {}); };
+  function openGate(view, more) { mode = "gate"; Object.assign(gate, { view, mail: "", error: "", notice: "", busy: false }, more); render(); }
+  // "Continue with Google" only shows once Google is switched on in Supabase. Google refuses to open inside an app's own web view, so the phone apps leave it out.
+  let googleOn = !NATIVE && !!store.get("usafl.hub.google");
+  const googleBtn = () => `<button type="button" class="btn goog" data-google ${googleOn ? "" : "hidden"}><svg viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.33-1.58-5.04-3.71H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.96 10.71a5.41 5.41 0 0 1 0-3.42V4.96H.96a9 9 0 0 0 0 8.08l3-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59A9 9 0 0 0 .96 4.96l3 2.33C4.67 5.16 6.66 3.58 9 3.58z"/></svg>Continue with Google</button>`;
+  function checkGoogle() {
+    if (NATIVE) return;
+    Hub.googleOn().then((on) => { googleOn = on; store.set("usafl.hub.google", on || null); $$("[data-google]").forEach((b) => { b.hidden = !on; }); }).catch(() => {});
   }
-
-  // ---------- visiting from Australia: profile builder + boarding pass ----------
-  const AIRPORT = { VIC: ["MEL", "Victoria"], NSW: ["SYD", "New South Wales"], QLD: ["BNE", "Queensland"], SA: ["ADL", "South Australia"], WA: ["PER", "Western Australia"], TAS: ["HBA", "Tasmania"], ACT: ["CBR", "Canberra"], NT: ["DRW", "Northern Territory"] };
-  const NATS = { starts: new Date(2027, 9, 15), dates: "15\u201317 October 2027", place: "Warren County, Ohio (Greater Cincinnati)" };
-  const daysToNats = () => Math.max(0, Math.ceil((NATS.starts - today) / DAY));
-  const VISIT_STEPS = ["name", "home", "what", "exp", "trip", "heard", "email"];
-  const blankVisit = () => ({ step: 0, first: "", last: "", state: "", league: "", disciplines: [], years: "", level: "", been: "", note: "", heard: "", email: "", sent: false });
-  let visit = Object.assign(blankVisit(), store.get("usafl.hub.visit") || {});
-  let visitError = "", visitBusy = false, planeAt = 0;
-  const saveVisit = () => store.set("usafl.hub.visit", visit);
-  const visitAnswers = (v) => ({ track: "nationals-2027", state: v.state, league: v.league, disciplines: v.disciplines, years: v.years, level: v.level, been: v.been, note: v.note, heard: v.heard });
-
-  // The pass fills in as answers arrive; the plane's place on the route is the progress bar.
-  function pass(name, a, progress, from) {
-    const port = AIRPORT[a.state] || ["AUS", "Australia"];
-    const val = (v) => (v ? `<dd>${esc(v)}</dd>` : `<dd class="blank"></dd>`);
-    return `<div class="pass" data-plane="${progress}" data-from="${from === undefined ? progress : from}">
-      <div class="pass-top"><span>USAFL Nationals 2027</span><span>Umpire</span></div>
-      <div class="route">
-        <div class="port"><b class="num">${port[0]}</b><span>${port[1]}</span></div>
-        <svg class="arc" viewBox="0 0 200 64" aria-hidden="true">
-          <path class="arc-way" d="M8 54 Q100 -22 192 54"/>
-          <path class="arc-done" pathLength="1" d="M8 54 Q100 -22 192 54"/>
-          <g class="plane"><path d="M10 0C10-1.2 8-1.5 6-1.5H2L-3-8h-2.5l3 6.5H-7L-9-4h-1.5l1 4-1 4H-9l2-2.5h4.5l-3 6.5H-3l5-6.5h4C8 1.5 10 1.2 10 0z"/></g>
-        </svg>
-        <div class="port r"><b class="num">CVG</b><span>Cincinnati, Ohio</span></div>
-      </div>
-      <dl class="pass-facts">
-        <div class="wide2"><dt>Passenger</dt>${val(name)}</div>
-        <div class="wide2"><dt>League</dt>${val(a.league || (progress >= 1 ? "Not given" : ""))}</div>
-        <div><dt>Umpires</dt>${val(a.disciplines.map(cap).join(", "))}</div>
-        <div><dt>At it for</dt>${val(a.years)}</div>
-        <div><dt>Level</dt>${val(a.level)}</div>
-        <div><dt>Nationals</dt>${val(a.been)}</div>
-      </dl>
-      <div class="pass-stub"><div class="barcode"></div><span>15\u201317 Oct 2027</span></div>
-    </div>`;
-  }
-  // Slide the plane (and the flown part of the route) from where it was to where it is now.
-  function flyPlanes() {
-    document.querySelectorAll(".pass").forEach((el) => {
-      const to = +el.dataset.plane, from = +el.dataset.from, plane = $(".plane", el), done = $(".arc-done", el);
-      const put = (t) => {
-        const u = 1 - t, x = u * u * 8 + 2 * u * t * 100 + t * t * 192, y = u * u * 54 + 2 * u * t * -22 + t * t * 54;
-        const ang = (Math.atan2(2 * u * (-22 - 54) + 2 * t * (54 + 22), 2 * u * (100 - 8) + 2 * t * (192 - 100)) * 180) / Math.PI;
-        plane.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${ang.toFixed(1)})`);
-        done.style.strokeDasharray = `${t} 1`;
-      };
-      if (from === to || matchMedia("(prefers-reduced-motion: reduce)").matches) { put(to); return; }
-      const t0 = performance.now(); put(from);
-      const tick = (now) => { const k = Math.min(1, (now - t0) / 700), e = 1 - Math.pow(1 - k, 3); put(from + (to - from) * e); if (k < 1 && el.isConnected) requestAnimationFrame(tick); };
-      requestAnimationFrame(tick);
-    });
-  }
-
-  function viewVisit() {
-    const v = visit, key = v.sent ? "sent" : VISIT_STEPS[v.step], n = VISIT_STEPS.length;
-    const dark = document.documentElement.dataset.theme === "dark";
-    const chips = (field, opts, multi) => `<div class="picks" role="group">${opts.map((o) => { const on = multi ? v[field].includes(o[0]) : v[field] === o[0]; return `<button type="button" class="pick-chip" data-pick="${field}" data-val="${esc(o[0])}" ${multi ? 'data-multi="1"' : ""} aria-pressed="${on}">${esc(o[1] || o[0])}</button>`; }).join("")}</div>`;
-    const text = (field, label, attrs = "") => `<label class="fld"><span>${label}</span><input type="text" data-v="${field}" value="${esc(v[field])}" ${attrs} /></label>`;
-    const Q = {
-      name: [`G'day. What do we call you?`, `Nationals 2027 is in ${NATS.place}, ${NATS.dates}. Your name goes on your pass.`,
-        `<div class="two">${text("first", "First name", 'autocomplete="given-name"')}${text("last", "Last name", 'autocomplete="family-name"')}</div>`],
-      home: [`Where's home, ${esc(v.first)}?`, "",
-        chips("state", Object.keys(AIRPORT).map((k) => [k])) + text("league", "Which league do you umpire in? (optional)", 'placeholder="For example, Essendon District FL"')],
-      what: ["What do you umpire?", "Pick everything you'd be happy to do at Nationals.",
-        chips("disciplines", [["field", "Field"], ["boundary", "Boundary"], ["goal", "Goal"]], true)],
-      exp: ["How long have you been at it?", "",
-        chips("years", [["1 to 2 years"], ["3 to 5 years"], ["6 to 10 years"], ["More than 10 years"]]) + `<p class="ask2">And the highest level you've umpired?</p>` + chips("level", [["Juniors"], ["Community seniors"], ["State league"], ["Talent pathway or higher"]])],
-      trip: ["Been to a USAFL Nationals before?", "",
-        chips("been", [["First time"], ["Been before"]]) + `<label class="fld"><span>Anything we should know? (optional)</span><textarea data-v="note" rows="2" placeholder="Travelling with a mate, injuries, coaching experience">${esc(v.note)}</textarea></label>`],
-      heard: ["How did you hear about us?", "",
-        chips("heard", [["A mate or another umpire"], ["My league or umpiring group"], ["Social media"], ["USAFL or a US club"], ["Somewhere else"]])],
-      email: ["Last one. Where do we send your sign-in link?", "",
-        `<label class="fld"><span>Email</span><input type="email" data-v="email" value="${esc(v.email)}" autocomplete="email" inputmode="email" /></label>`],
-    };
-    const body = v.sent ? `
-        <h1 class="ask">Check your email, ${esc(v.first)}.</h1>
-        <p class="sub">We sent a link to <b>${esc(v.email)}</b>. Open it on this device to sign in.</p>
-        ${visitError ? `<p class="err" role="alert">${esc(visitError)}</p>` : ""}
-        <div class="acts"><button class="btn quiet" data-visit-resend ${visitBusy ? "disabled" : ""}>${visitBusy ? "Sending" : "Send it again"}</button><button class="btn quiet" data-visit-edit>Change my answers</button></div>
-        <p class="hint">Nothing after a couple of minutes? Check your spam folder.</p>
-        <figure class="sent-ph">${photo("crew", "Four USAFL umpires smiling together at Nationals", "50% 35%")}</figure>` : `
-        <form id="visit-form" novalidate>
-          <h1 class="ask">${Q[key][0]}</h1>
-          ${Q[key][1] ? `<p class="sub">${Q[key][1]}</p>` : ""}
-          ${Q[key][2]}
-          ${visitError ? `<p class="err" role="alert">${esc(visitError)}</p>` : ""}
-          <div class="acts">${v.step ? `<button type="button" class="btn quiet" data-visit-back>Back</button>` : ""}<button class="btn" ${visitBusy ? "disabled" : ""}>${key === "email" ? (visitBusy ? "Sending" : "Make my profile") : "Next"}</button></div>
-        </form>`;
-    const progress = v.sent ? 1 : v.step / n, from = planeAt; planeAt = progress;
-    return `<div class="gate-wrap visit">
-      <section class="gate-main">
-        <div class="gate-top"><a class="brand" href="#/home"><img src="icons/icon-192.png" alt="" /><div><b>USAFL Umpires</b><span>Nationals, ${NATS.dates}</span></div></a>
-          <span class="count-of">${v.sent ? "All done" : `${v.step + 1} of ${n}`}</span>
-          <button class="icon-btn" data-theme-toggle aria-label="Switch to ${dark ? "light" : "dark"} theme">${icon(dark ? "sun" : "moon")}</button></div>
-        <div class="gate-form">${body}</div>
-        <a class="linkish" href="#/home">Already have an account? Sign in ${icon("next", "sm")}</a>
-      </section>
-      <section class="gate-art">${pass([v.first, v.last].filter(Boolean).join(" "), v, progress, from)}</section>
-    </div>`;
-  }
-  function visitNext() {
-    const v = visit, key = VISIT_STEPS[v.step];
-    const bad = key === "name" ? !v.first.trim() && "Add your first name." : key === "home" ? !v.state && "Pick your state."
-      : key === "what" ? !v.disciplines.length && "Pick at least one." : key === "exp" ? (!v.years || !v.level) && "Pick one from each row."
-      : key === "trip" ? !v.been && "Pick one." : key === "heard" ? !v.heard && "Pick one." : !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email.trim()) && "Enter your email address, like name@example.com.";
-    if (bad) { visitError = bad; render(); return; }
-    visitError = "";
-    if (key !== "email") { v.step++; saveVisit(); render(); const f = $("#visit-form input, #visit-form .pick-chip"); if (f && f.matches("input")) f.focus(); return; }
-    sendVisitLink();
-  }
-  async function sendVisitLink() {
-    const v = visit; v.email = v.email.trim(); visitBusy = true; visitError = ""; render();
-    try {
-      await Hub.sendLink(v.email, location.origin + location.pathname, { full_name: [v.first.trim(), v.last.trim()].filter(Boolean).join(" "), preferred_name: v.first.trim(), visit: visitAnswers(v) });
-      v.sent = true; saveVisit();
-    } catch (e) { visitError = e.status === 429 ? "You've asked for a few links already. Wait a minute, then try again." : e.status ? "We couldn't send the link. Check the address and try again." : "You seem to be offline. Check your connection and try again."; }
-    visitBusy = false; render();
-  }
-
-  // ---------- visiting umpire: home, trip, checklist ----------
-  const TRIP_STEPS = [["submitted", "Profile made"], ["under_review", "With the committee"], ["approved", "Spot confirmed"]];
-  function tripSteps() {
-    const st = SAMPLE.visitStatus, at = Math.max(0, TRIP_STEPS.findIndex((s) => s[0] === st));
-    return `<ol class="steps three">${TRIP_STEPS.map((s, i) => `<li class="${i < at || st === "approved" ? "done" : i === at ? "now" : ""}"${i === at ? ' aria-current="step"' : ""}>${s[1]}</li>`).join("")}</ol>`;
-  }
-  const readiness = () => SAMPLE.visitSteps.filter((s) => s.done).length / SAMPLE.visitSteps.length;
-  const checklist = (limit) => SAMPLE.visitSteps.map((o, i) => `<button class="check" role="checkbox" aria-checked="${o.done}" data-vstep="${i}"><span class="tick">${icon("check", "sm")}</span><span class="row-main"><b>${esc(o.title)}</b><span>${esc(o.body)}</span></span></button>`).slice(0, limit || 99).join("");
-  function homeVisitor() {
-    const S = SAMPLE, left = S.visitSteps.filter((s) => !s.done), from = planeAt; planeAt = readiness();
-    return {
-      sub: S.visitStatus === "approved" ? `Your spot at Nationals 2027 is confirmed. ${left.length} things left before you fly.` : S.visitStatus === "declined" ? "The committee couldn't offer you a spot at Nationals 2027 this time." : `You're on the list for Cincinnati. The committee confirms spots once the umpire panel is set, and there ${left.length === 1 ? "is 1 thing" : `are ${left.length} things`} you can sort out now.`,
-      hero: pass(S.profile.full_name, S.visit, planeAt, from), note: `${NATS.dates}, ${NATS.place}. ${daysToNats()} days to go.`,
-      cards: panel("Where your spot is up to", "trip", tripSteps() + `<p class="lede">${S.visitStatus === "approved" ? "You're in. Appointments come out in the weeks before the tournament." : S.visitStatus === "declined" ? "The committee couldn't offer you a spot this time." : "You'll hear as soon as the committee confirms your spot. Hold off booking flights until then."}</p>${S.visitMessage ? `<div class="decided ${S.visitStatus}"><b>From the committee</b><p>${esc(S.visitMessage)}</p></div>` : ""}`, "wide"),
-      panels: panel("Before you fly", "ready", checklist(5)) + announcements(),
-    };
-  }
-  function viewTrip() {
-    const S = SAMPLE, a = S.visit, from = planeAt; planeAt = readiness();
-    const rows = [["Home state", (AIRPORT[a.state] || ["", a.state])[1]], ["League", a.league || "Not given"], ["Umpires", a.disciplines.map(cap).join(", ")], ["Experience", a.years], ["Highest level", a.level], ["USAFL Nationals", a.been]].concat(a.heard ? [["Heard about us from", a.heard]] : [], a.note ? [["Anything else", a.note]] : []);
-    return head("Your trip", `Nationals 2027 is in ${NATS.place}, ${NATS.dates}. ${daysToNats()} days to go.`) + `
-      <div class="profile trip">
-        <section>${pass(S.profile.full_name, a, planeAt, from)}</section>
-        <div class="stack">
-          <section class="panel wide"><div class="panel-top"><h2>Where your spot is up to</h2></div>${tripSteps()}</section>
-          <section class="panel post"><div class="panel-top"><h2>What you told us</h2></div>
-            <dl class="answers">${rows.map((r) => `<div><dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd></div>`).join("")}</dl></section>
-        </div>
-      </div>`;
-  }
-  function viewReady() {
-    const O = SAMPLE.visitSteps, done = O.filter((o) => o.done).length;
-    return head("Before you fly", done === O.length ? "All sorted. See you in Cincinnati." : `${done} of ${O.length} done.`) + `
-      <div class="feed"><section class="panel reqs">${pips(O.map((o) => (o.done ? "on" : "")))}${checklist()}</section></div>`;
-  }
-
-  // ---------- photos (img/, cropped from the committee's own shots; the umpire is always the subject) ----------
-  const photo = (name, alt, pos, cls = "") => `<img class="ph ${cls}" src="img/${name}.webp" alt="${esc(alt)}" style="object-position:${pos || "50% 50%"}" loading="lazy" decoding="async" />`;
-  // One umpire at work (a Goal Umpire at the posts). It fades into the page rather than sitting in a box.
-  const fieldPhoto = (cls) => `<div class="fade ${cls}">${photo("goal", "A Goal Umpire in green at the posts, signalling, with mountains behind", "48% 40%")}</div>`;
-
-  // ---------- sign-in ----------
   function viewGate() {
-    const dark = document.documentElement.dataset.theme === "dark";
-    const form = gate.sent ? `
-        <h1 class="hello"><strong>Check your email.</strong></h1>
-        <p class="sub">We sent a sign-in link to <b>${esc(gate.sent)}</b>. Open it on this device and you'll land in the hub.</p>
-        ${gate.error ? `<p class="err" role="alert">${esc(gate.error)}</p>` : ""}
-        <div class="acts"><button class="btn quiet" data-resend ${gate.busy ? "disabled" : ""}>${gate.busy ? "Sending" : "Send it again"}</button><button class="btn quiet" data-other-email>Use a different email</button></div>
-        <p class="hint">Nothing after a couple of minutes? Check your spam folder.</p>` : `
-        <h1 class="hello"><strong>Sign in.</strong></h1>
-        <p class="sub">Enter your email and we'll send you a sign-in link.</p>
-        ${gate.notice ? `<p class="notice" role="status">${esc(gate.notice)}</p>` : ""}
-        <form id="signin" novalidate>
-          <label class="fld"><span>Email</span><input type="email" id="si-email" autocomplete="email" inputmode="email" ${gate.error ? 'aria-invalid="true" aria-describedby="si-err"' : ""} /></label>
-          ${gate.error ? `<p class="err" id="si-err" role="alert">${esc(gate.error)}</p>` : ""}
-          <button class="btn" ${gate.busy ? "disabled" : ""}>${gate.busy ? "Sending" : "Email me a link"}</button>
-        </form>
-        <p class="hint">New to umpiring? Use the same box. We'll set up your account and you can apply from there.</p>
-        <a class="invite" href="#/visit"><b>Coming from Australia for Nationals 2027?</b><span>Make your Visiting Umpire profile in about two minutes ${icon("next", "sm")}</span></a>`;
-    return `<div class="gate-wrap">
-      <section class="gate-main">
-        <div class="gate-top"><div class="brand big"><img src="icons/icon-192.png" alt="USAFL Umpires" /><b>Umpiring Hub</b></div>
-          <button class="icon-btn" data-theme-toggle aria-label="Switch to ${dark ? "light" : "dark"} theme">${icon(dark ? "sun" : "moon")}</button></div>
-        <div class="gate-form">${form}</div>
-        <div class="gate-foot"><button class="linkish" data-preview>Look around with sample data ${icon("next", "sm")}</button><a class="linkish" href="nationals/">Nationals 2026 app ${icon("out", "sm")}</a></div>
-      </section>
-      <section class="gate-art">${fieldPhoto("gate-ph")}</section>
-    </div>`;
+    const g = gate, err = g.error ? `<p class="err" id="g-e" role="alert">${esc(g.error)}</p>` : "", email = `<label class="field"><span>Email</span><input type="email" id="g-email" name="email" autocomplete="username" inputmode="email" value="${esc(g.email)}" /></label>`;
+    const form = (inner, label, busy) => `<form id="gate-form" novalidate>${inner}${err}<button class="btn ink" ${g.busy ? "disabled" : ""}>${g.busy ? busy : label}</button></form>`, to = (view, label) => `<button class="btn" data-gate="${view}">${label}</button>`;
+    const V = {
+      in: () => `<h1>Sign in</h1>${g.notice ? `<p class="tell" role="status">${esc(g.notice)}</p>` : ""}${form(email + pwField("g-pw", "Password", "current-password", `<button type="button" class="lost" data-gate="forgot">Forgot password</button>`), "Sign in", "Signing in")}<div class="alt">${googleBtn()}${to("join", "Create an account")}</div><a class="invite" href="#/visit">${icon("plane")}<span>Coming from Australia for Nationals 2027?</span>${icon("arrow-right")}</a>`,
+      join: () => `<h1>Create your account</h1>${form(`<label class="field"><span>Full name</span><input id="g-name" name="name" autocomplete="name" /></label>` + email + pwField("g-pw", `Password (${PW_MIN} or more characters)`, "new-password"), "Create account", "Creating")}<div class="alt">${googleBtn()}${to("in", "I have an account")}</div>`,
+      forgot: () => `<h1>Reset your password</h1>${form(email, "Email me a reset link", "Sending")}<div class="alt">${to("in", "Back to sign in")}</div>`,
+      mail: () => `<h1>Check your email</h1><p>Open the link we sent to <b style="color:var(--ink)">${esc(g.email)}</b> ${g.mail === "reset" ? "to choose a new password" : "on any device, then sign in"}</p>${err}<div class="alt">${to("in", "Back to sign in")}<button class="btn" data-resend ${g.busy ? "disabled" : ""}>${g.busy ? "Sending" : "Send it again"}</button></div>`,
+      new: () => `<h1>Choose a new password</h1>${form(pwField("g-pw", `Password (${PW_MIN} or more characters)`, "new-password"), "Save and sign in", "Saving")}`,
+    };
+    return `<div class="gate ${shown.startsWith("gate") ? "" : "in"}"><div class="crest"><canvas aria-hidden="true"></canvas><img src="img/logo.webp" width="765" height="645" alt="USAFL Umpires Association" /></div>
+      <div class="side"><section class="mid">${V[g.view]()}</section>
+      <nav class="foot" aria-label="More"><button data-preview>See sample data</button><a href="${NATIVE ? BACK : ""}nationals/">Nationals 2026</a><a href="${NATIVE ? BACK : ""}privacy.html">Privacy</a><a href="${NATIVE ? BACK : ""}terms.html">Terms</a></nav></div></div>`;
   }
-  async function sendLink(email) {
+  // The dot pattern from the orange cards, rolling slowly and swelling under the pointer.
+  function rollDots(box) {
+    const cv = $("canvas", box), cx = cv.getContext("2d"), gap = 20, still = calm(); let w = 0, h = 0, px = -999, py = -999, near = 0, want = 0;
+    const draw = (now) => {
+      if (!cv.isConnected) return;
+      if (cv.clientWidth !== w || cv.clientHeight !== h) { w = cv.clientWidth; h = cv.clientHeight; const d = Math.min(devicePixelRatio || 1, 2); cv.width = w * d; cv.height = h * d; cx.setTransform(d, 0, 0, d, 0, 0); cx.fillStyle = "#1a0c05"; }
+      const t = still ? 0 : now / 1000, far = Math.hypot(w, h); near += (want - near) * 0.08;
+      cx.clearRect(0, 0, w, h); cx.beginPath();
+      for (let y = gap / 2; y < h; y += gap) for (let x = gap / 2; x < w; x += gap) {
+        const edge = Math.hypot((x - w / 2) / w, (y - h / 2) / h) * 1.9 - 0.62, wave = 0.5 + 0.5 * Math.sin((x * 0.8 + y) / far * 9 - t * 0.7), touch = near * Math.max(0, 1 - Math.hypot(x - px, y - py) / 150);
+        const r = Math.max(0, edge) * (2 + 6.5 * wave) + touch * 4; if (r > 0.4) { cx.moveTo(x + r, y); cx.arc(x, y, Math.min(r, 9), 0, 7); }
+      }
+      cx.fill(); if (!still) requestAnimationFrame(draw);
+    };
+    box.onpointermove = (e) => { const b = box.getBoundingClientRect(); px = e.clientX - b.left; py = e.clientY - b.top; want = 1; }; box.onpointerleave = () => { want = 0; };
+    if (still) new ResizeObserver(() => draw(0)).observe(box); else requestAnimationFrame(draw);
+  }
+  async function gateSubmit() {
+    const g = gate, val = (id) => ($(id) || { value: "" }).value, pass = val("#g-pw"), name = val("#g-name").trim(); if ($("#g-email")) g.email = val("#g-email").trim();
+    const fail = (m, id) => { g.error = m; g.busy = false; render(); const el = id && $(id); if (el) { el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", "g-e"); el.focus(); } };
+    if (g.view === "join" && !name) return fail("Enter your name", "#g-name");
+    if (g.view !== "new" && !isEmail(g.email)) return fail("Enter your email address", "#g-email");
+    if (g.view === "in" && !pass) return fail("Enter your password", "#g-pw");
+    if ((g.view === "join" || g.view === "new") && pass.length < PW_MIN) return fail(`Make your password ${PW_MIN} or more characters`, "#g-pw");
+    g.busy = true; g.error = ""; render();
+    try {
+      if (g.view === "forgot") { await Hub.sendReset(g.email, BACK); return openGate("mail", { mail: "reset" }); }
+      if (g.view === "new") await Hub.setPassword(pass);
+      else if (g.view === "in") await Hub.signIn(g.email, pass);
+      else if (await joinOrIn(g.email, pass, { full_name: name, preferred_name: name.split(" ")[0] }) === "confirm") return openGate("mail", { mail: "confirm" });
+      if (g.email) offerToSave(g.email, pass, name);
+    } catch (e) {
+      if (e.code === "email_not_confirmed") return openGate("mail", { mail: "confirm" });
+      if (e.code === "user_already_exists") return openGate("in", { notice: "You already have an account with this email. Sign in, or reset your password." });
+      if (g.view === "new" && e.status === 401) return openGate("forgot", { error: "That link has expired. Send yourself a new one." });
+      return fail(g.view === "forgot" ? linkError(e) : authError(e), g.view === "forgot" ? "#g-email" : "#g-pw");
+    }
+    openGate("in", { email: "" }); startLive();
+  }
+  async function resendMail() {
     gate.busy = true; gate.error = ""; render();
-    try { await Hub.sendLink(email, location.origin + location.pathname); gate.sent = email; }
-    catch (e) { gate.error = e.status === 429 ? "You've asked for a few links already. Wait a minute, then try again." : e.status ? "We couldn't send the link. Check the address and try again." : "You seem to be offline. Check your connection and try again."; }
+    try { await (gate.mail === "reset" ? Hub.sendReset : Hub.resendConfirm)(gate.email, BACK); toast("Sent again"); } catch (e) { gate.error = linkError(e); }
     gate.busy = false; render();
+  }
+  const passwordSheet = () => sheet(`<h2>Change password</h2><form id="pw-form" novalidate style="margin-top:20px"><input type="email" name="email" autocomplete="username" value="${esc(S.profile.email)}" hidden />${pwField("new-pw", `New password (${PW_MIN} or more characters)`, "new-password")}<p class="err" id="pw-e" role="alert" hidden style="margin-top:12px"></p><div class="acts"><button class="btn main">Save</button></div></form>`);
+  async function changePassword() {
+    const pass = $("#new-pw").value, btn = $("#pw-form .btn.main"), fail = (m) => { $("#pw-e").textContent = m; $("#pw-e").hidden = false; btn.disabled = false; $("#new-pw").focus(); };
+    if (pass.length < PW_MIN) return fail(`Make your password ${PW_MIN} or more characters`);
+    btn.disabled = true; try { await Hub.setPassword(pass); } catch (e) { return fail(authError(e)); }
+    offerToSave(S.profile.email, pass, S.profile.full_name); closeSheet(); toast("Password changed");
   }
   async function startLive() {
     mode = "loading"; render();
     try {
       const row = await Hub.profile();
-      if (!row || !row.is_active) { Hub.forget(); mode = "gate"; gate.notice = row ? "Your account is paused. Contact the committee to get back in." : "We couldn't find your profile. Sign in again, or contact the committee."; render(); return; }
+      if (!row || !row.is_active) { Hub.forget(); mode = "gate"; gate.view = "in"; gate.notice = row ? "Your account is paused. Contact the committee to get back in." : "We couldn't find your profile. Contact the committee."; render(); return; }
       useProfile(row); role = LIVE_ROLE[row.role]; mode = "live";
-      if (role === "staff") await loadApplications().catch(() => { SAMPLE.applications = []; appsLive = true; appsError = "Couldn't load applications. Reload to try again."; });
+      if (role === "staff") await loadApplications().catch(() => { S.applications = []; appsLive = true; appsError = "Couldn't load the EOIs. Reload to try again."; });
       if (row.role === "applicant") try {
         // A visiting Australian's answers ride along on the new account (or wait on this device) until first sign-in.
         let app = await Hub.application();
         if (!app) {
-          const pending = visit.sent ? visitAnswers(visit) : (await Hub.metadata()).visit;
+          const pending = visit.sent || visit.claim ? visitAnswers(visit) : (await Hub.metadata()).visit;
           if (pending && pending.track) {
-            app = await Hub.submitApplication(pending);
-            const name = visit.sent ? [visit.first.trim(), visit.last.trim()].filter(Boolean).join(" ") : row.full_name;
-            useProfile(await Hub.saveProfile({ full_name: name || row.full_name, preferred_name: (name || "").split(" ")[0] || null, state: pending.state, country: "Australia", home_club: pending.league || null, disciplines: pending.disciplines }));
+            const done = await handIn(pending, (visit.sent || visit.claim ? visitName() : "") || row.full_name); app = done.app; useProfile(done.row);
           }
         }
         if (app && app.answers && app.answers.track === "nationals-2027") {
-          role = "visitor"; SAMPLE.visitStatus = app.status; SAMPLE.visitMessage = app.decision_message || "";
-          SAMPLE.visit = Object.assign({ state: "", league: "", disciplines: [], years: "", level: "", been: "", note: "" }, app.answers);
-          const ticks = store.get("usafl.hub.visitTicks") || [];
-          SAMPLE.visitSteps.forEach((s, i) => { s.done = i === 0 || ticks.includes(i); });
+          role = "visitor"; Hub.welcome(); S.visitStatus = app.status; S.visitStage = app.travel_stage; S.visitDates = app.arrive_on && app.leave_on ? { arrive: app.arrive_on, leave: app.leave_on } : null; S.visitMessage = app.decision_message || "";
+          S.visit = Object.assign({ state: "", league: "", disciplines: [], years: "", level: "", been: "", note: "" }, app.answers);
+          const ticks = store.get("usafl.hub.visitDone") || []; S.visitSteps.forEach((s, i) => { s.done = i === 0 || ticks.includes(s.title) || !!(s.dates && S.visitDates); });
           visit = blankVisit(); store.set("usafl.hub.visit", null);
         }
       } catch (e) { /* Still signed in; the answers stay on this device and are sent on the next visit. */ }
     } catch (e) {
       mode = "gate";
-      if (e.status && e.status < 500) { Hub.forget(); gate.notice = "Your sign-in has expired. Enter your email for a new link."; }
-      else gate.notice = "We couldn't reach the hub. Check your connection and reload.";
+      if (e.status && e.status < 500) { Hub.forget(); gate.notice = "Your sign-in has expired. Sign in again."; } else gate.notice = "We couldn't reach the hub. Check your connection and reload.";
     }
+    if (route() === "visit") history.replaceState(null, "", location.pathname + location.search + "#/home");
     render();
   }
 
+  // ---------- sheets, reel, toast ----------
+  const dlg = $("#sheet");
+  function sheet(html, cls = "") { dlg.className = cls; dlg.innerHTML = `<button class="icon-btn x" data-close aria-label="Close">${icon("x")}</button>` + html; dlg.showModal(); dlg.scrollTop = 0; }
+  const closeSheet = () => { const v = $("video", dlg); if (v) { v.pause(); v.removeAttribute("src"); v.load(); } if (dlg.open) dlg.close(); };
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) closeSheet(); });
+  dlg.addEventListener("cancel", (e) => { e.preventDefault(); closeSheet(); });
+  // iPhone and Safari need partial downloads for video, which Cloudflare's static hosting can't send, so they get the segmented copy.
+  function openReel() {
+    sheet(`<div class="reel"><video playsinline loop poster="media/reel-poster.webp" aria-label="The latest USAFL umpiring reel"></video><button class="tap" data-rl="play" aria-label="Pause"></button><div class="reel-bar"><button data-rl="play" aria-label="Pause">${icon("pause")}</button><input type="range" min="0" max="1000" value="0" aria-label="Seek" /><button data-rl="mute" aria-label="Mute">${icon("volume-2")}</button></div></div>`, "film");
+    $(".reel", dlg).append($(".x", dlg));
+    const v = $("video", dlg), r = $("input", dlg), ua = navigator.userAgent, apple = /iPad|iPhone|iPod/.test(ua) || (/Safari/.test(ua) && !/Chrome|Chromium|Edg|Android/.test(ua));
+    v.src = !NATIVE && apple && v.canPlayType("application/vnd.apple.mpegurl") ? "media/hls/reel.m3u8" : "media/reel.mp4";
+    const sync = () => { $$('[data-rl="play"]', dlg).forEach((b) => b.setAttribute("aria-label", v.paused ? "Play" : "Pause")); const b = $('.reel-bar [data-rl="play"]', dlg), m = $('[data-rl="mute"]', dlg); if (b) b.innerHTML = icon(v.paused ? "play" : "pause"); if (m) { m.innerHTML = icon(v.muted ? "volume-x" : "volume-2"); m.setAttribute("aria-label", v.muted ? "Turn sound on" : "Mute"); } };
+    ["play", "pause", "volumechange"].forEach((n) => v.addEventListener(n, sync));
+    v.addEventListener("timeupdate", () => { if (v.duration) { const p = v.currentTime / v.duration; r.value = p * 1000; r.style.setProperty("--p", p * 100 + "%"); } });
+    r.addEventListener("input", () => { if (v.duration) v.currentTime = (r.value / 1000) * v.duration; });
+    v.play().catch(() => { v.muted = true; v.play().catch(() => {}); sync(); });
+  }
+  let tt = 0, undo = null;
+  function toast(text, fn) { const el = $("#toast"); undo = fn || null; el.innerHTML = `<span>${esc(text)}</span>${fn ? "<button data-undo>Undo</button>" : ""}`; el.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => el.classList.remove("on"), fn ? 7000 : 3000); }
+
+  // ---------- render ----------
+  const PAGES = {
+    home: { umpire: homeUmpire, applicant: homeApplicant, visitor: homeVisitor, staff: homeStaff },
+    games: { umpire: viewGames }, accreditation: { umpire: viewAccreditation },
+    training: { umpire: viewTraining, applicant: viewTraining, staff: viewTraining },
+    news: { umpire: viewNews, applicant: viewNews, visitor: viewNews, staff: viewNews }, profile: { umpire: viewProfile, applicant: viewProfile, visitor: viewProfile, staff: viewProfile },
+    application: { applicant: viewApplication }, steps: { applicant: viewSteps }, checklist: { visitor: viewChecklist }, trip: { visitor: viewTrip },
+    applications: { staff: viewApplications }, documents: { staff: viewDocuments }, members: { staff: viewMembers },
+  };
+  // Addresses from the previous design keep working.
+  const MOVED = { appointments: "games", events: "games", compliance: "accreditation", learning: "training", announcements: "news", "getting-started": "steps", ready: "checklist", more: "home" };
+  function shell(r) {
+    const badge = role === "staff" ? { documents: S.docsWaiting.length } : {}, cur = r === "training" && role === "staff" ? "" : r;
+    const links = NAV[role].map((n) => `<a href="#/${n[0]}" ${n[0] === cur ? 'aria-current="page"' : ""}>${icon(n[2])}<span>${n[1]}</span>${badge[n[0]] ? `<span class="count">${badge[n[0]]}</span>` : ""}</a>`).join("");
+    const live = mode === "live", swap = !live || LIVE_ROLE[me.role] === "staff";
+    const bar = `<div class="sample">${live ? `<span>Your profile${appsLive ? " and EOIs are" : " is"} live, the rest is sample data</span>` : `<span>Sample data</span>`}${swap ? `<label>Viewing as <select data-role aria-label="Viewing as">${Object.keys(ROLES).map((k) => `<option value="${k}" ${k === role ? "selected" : ""}>${ROLES[k]}</option>`).join("")}</select></label>` : ""}${live ? "" : "<button data-signin>Sign in</button>"}</div>`;
+    $("#top").innerHTML = `${bar}<div class="bar"><a class="mark" href="#/home"><img src="icons/icon-192.png" alt="" /><span>USAFL Umpires Hub</span></a><nav class="links" aria-label="Main">${links}</nav><div class="tools"><a class="icon-btn" href="#/news" aria-label="News${unread() ? ", new post" : ""}" ${r === "news" ? 'aria-current="page"' : ""}>${icon("bell")}${unread() ? '<i class="dot"></i>' : ""}</a><a class="face ${S.profile.photo ? "pic" : ""}" href="#/profile" aria-label="Profile">${S.profile.photo ? `<img src="${esc(S.profile.photo)}" alt="" />` : esc(initials(S.profile.full_name))}</a></div></div>`;
+    $("#tabs").innerHTML = links;
+  }
+  let shown = "";
   function render() {
-    const visiting = route() === "visit" && mode !== "loading";
+    const view = $("#view"), visiting = route() === "visit" && mode !== "loading";
     if (visiting && mode === "live") { location.replace("#/home"); return; }
+    if (MOVED[route()] && mode !== "gate") { location.replace("#/" + MOVED[route()]); return; }
     const out = mode === "gate" || mode === "loading" || visiting;
-    document.body.classList.toggle("gate", out);
+    document.body.classList.toggle("out", out); $("#bulk").classList.remove("on");
     if (out) {
-      $("#side").innerHTML = "";
-      if (mode === "loading") { $("#view").innerHTML = `<p class="loading" role="status">Signing you in</p>`; return; }
-      if (visiting) { $("#view").innerHTML = viewVisit(); flyPlanes(); firstPaint = false; return; }
-      const typed = $("#si-email") ? $("#si-email").value : "";
-      $("#view").innerHTML = viewGate(); firstPaint = false;
-      if ($("#si-email")) $("#si-email").value = typed;
-      return;
-    }
-    renderSide();
-    const r = route(), view = $("#view");
-    const page = PAGES[r] && PAGES[r][role];
-    if (page) { view.innerHTML = previewBar() + page(parts()[1]); flyPlanes(); if (r === "members") syncMembers(); else syncBulk(); return; }
-    if (r !== "home") {
-      view.innerHTML = previewBar() + `<div class="stub"><h1>Page not found</h1><p>That page isn't part of this view.</p><a class="btn" href="#/home">Back to home</a></div>`;
-      return;
-    }
-    const h = { applicant: homeApplicant, visitor: homeVisitor, umpire: homeUmpire, staff: homeStaff }[role]();
-    view.innerHTML = previewBar() + `
-      <header class="head">
-        <div><h1 class="hello">G'day, <strong>${esc(SAMPLE.profile.preferred_name)}.</strong></h1><p class="sub">${esc(h.sub)}</p></div>
-        <div class="today">${fmt(today, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</div>
-      </header>
-      ${role !== "visitor" ? reelBox() : ""}
-      <div class="home ${h.hero ? "" : "solo"}">
-        ${h.hero ? `<section class="hero">${h.hero}</section>` : ""}
-        <div class="cards">${h.cards}</div>
-        <div class="panels">${h.panels}</div>
-      </div>`;
-    flyPlanes(); initReel();
-    firstPaint = false;
-  }
-
-  const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
-  let toastTimer = 0, toastUndo = null;
-  function showToast(text, undo) {
-    const el = $("#toast");
-    toastUndo = undo || null;
-    el.innerHTML = `<span>${icon("check", "sm")} ${esc(text)}</span>${undo ? '<button data-undo>Undo</button>' : ""}`;
-    el.classList.add("on");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(hideToast, undo ? 7000 : 3000);
-  }
-  function hideToast() { $("#toast").classList.remove("on"); toastUndo = null; }
-
-  document.addEventListener("click", (e) => {
-    if (e.target.closest("[data-undo]")) { const u = toastUndo; hideToast(); if (u) u(); return; }
-    const roleBtn = e.target.closest("[data-role]");
-    if (roleBtn) { role = roleBtn.dataset.role; if (mode !== "live") store.set("usafl.hub.previewRole", role); if (route() !== "home") location.hash = "#/home"; else render(); return; }
-    if (e.target.closest("[data-theme-toggle]")) {
-      const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-      document.documentElement.dataset.theme = t; store.set("usafl.theme", t);
-      $("#theme-color").content = t === "dark" ? "#0e0d0c" : "#f6f5f3";
-      render(); return;
-    }
-    const t0 = e.target, S = SAMPLE;
-    const rb = t0.closest("[data-reelbox]");
-    if (rb) { toggleReelBox(rb); return; }
-    const ra = t0.closest("[data-reel-act]");
-    if (ra) { reelAct(ra); return; }
-    const pick = t0.closest("[data-pick]");
-    if (pick) {
-      const f = pick.dataset.pick, val = pick.dataset.val;
-      if (pick.dataset.multi) visit[f] = visit[f].includes(val) ? visit[f].filter((x) => x !== val) : visit[f].concat(val); else visit[f] = val;
-      visitError = ""; saveVisit(); render(); const again = $(`[data-pick="${f}"][data-val="${val}"]`); if (again) again.focus(); return;
-    }
-    if (t0.closest("[data-visit-back]")) { visit.step = Math.max(0, visit.step - 1); visitError = ""; saveVisit(); render(); return; }
-    if (t0.closest("[data-visit-resend]")) { sendVisitLink(); return; }
-    if (t0.closest("[data-visit-edit]")) { visit.sent = false; visit.step = 0; visitError = ""; saveVisit(); render(); return; }
-    const vs = t0.closest("[data-vstep]");
-    if (vs) {
-      const i = +vs.dataset.vstep; if (i === 0) return; // the profile step is done by definition
-      S.visitSteps[i].done = !S.visitSteps[i].done;
-      if (mode === "live") store.set("usafl.hub.visitTicks", S.visitSteps.map((s, k) => (s.done ? k : -1)).filter((k) => k > 0));
-      render(); return;
-    }
-    if (t0.closest("[data-preview]")) { mode = "preview"; firstPaint = true; go("#/home"); return; }
-    if (t0.closest("[data-signin]")) { mode = "gate"; gate.sent = ""; gate.error = ""; gate.notice = ""; firstPaint = true; render(); return; }
-    if (t0.closest("[data-signout]")) { mode = "gate"; me = null; gate.sent = ""; gate.error = ""; gate.notice = "You're signed out."; firstPaint = true; Hub.signOut(); render(); return; }
-    if (t0.closest("[data-resend]")) { sendLink(gate.sent); return; }
-    if (t0.closest("[data-other-email]")) { gate.sent = ""; gate.error = ""; render(); $("#si-email").focus(); return; }
-    const setBtn = t0.closest("[data-set]");
-    if (setBtn) { const kv = setBtn.dataset.set.split("="); ui[kv[0]] = kv[1]; ui.memOpen = null; render(); return; }
-    if (t0.closest("[data-soon]")) { showToast("Module pages are the next thing to design"); return; }
-    const wd = t0.closest("[data-withdraw]");
-    if (wd) { const was = S.application.status; S.application.status = wd.dataset.withdraw; render(); showToast(wd.dataset.withdraw === "withdrawn" ? "Withdrew your application" : "Sent your application", () => { S.application.status = was; render(); }); return; }
-    if (t0.closest("[data-save-profile]")) {
-      ["full_name", "preferred_name", "phone", "city", "state", "home_club", "bio"].forEach((k) => { S.profile[k] = $("#pf-" + k).value.trim(); });
-      if (!S.profile.full_name) S.profile.full_name = mode === "live" ? me.full_name || me.email.split("@")[0] : "Sam Carter";
-      if (!S.profile.preferred_name) S.profile.preferred_name = S.profile.full_name.split(" ")[0];
-      S.profile.disciplines = [...document.querySelectorAll("[data-disc]:checked")].map((c) => c.dataset.disc);
-      if (mode !== "live") { render(); showToast("Saved profile"); return; }
-      const P = S.profile, btn = t0.closest("[data-save-profile]"); btn.disabled = true;
-      const nul = (v) => v || null;
-      Hub.saveProfile({ full_name: P.full_name, preferred_name: nul(P.preferred_name), phone: nul(P.phone), city: nul(P.city), state: nul(P.state), home_club: nul(P.home_club), bio: nul(P.bio), disciplines: P.disciplines })
-        .then((row) => { useProfile(row); render(); showToast("Saved profile"); }, () => { useProfile(me); btn.disabled = false; showToast("Couldn't save your profile. Try again."); });
-      return;
-    }
-    const an = t0.closest("[data-announce]");
-    if (an) {
-      const title = $("#an-title").value.trim(), body = $("#an-body").value.trim(), draft = an.dataset.announce === "draft";
-      if (!title || !body) { $("#an-err").hidden = false; $(title ? "#an-body" : "#an-title").focus(); return; }
-      const post = { title, body, days: 0, audience: $("#an-aud").value || null, pinned: $("#an-pin").checked, draft };
-      S.announcements.unshift(post); render();
-      showToast(draft ? "Saved draft" : `Sent to ${AUDIENCE[post.audience || ""].toLowerCase()}`, () => { S.announcements.splice(S.announcements.indexOf(post), 1); render(); });
-      return;
-    }
-    const sd = t0.closest("[data-send-draft]");
-    if (sd) { const post = S.announcements[+sd.dataset.sendDraft]; post.draft = false; post.days = 0; render(); showToast(`Sent to ${AUDIENCE[post.audience || ""].toLowerCase()}`, () => { post.draft = true; render(); }); return; }
-    if (t0.matches("[data-mem-check]")) { t0.checked ? memSel.add(t0.dataset.memCheck) : memSel.delete(t0.dataset.memCheck); syncMembers(); return; }
-    if (t0.matches("[data-mem-all]")) { memberList().forEach((m) => (t0.checked ? memSel.add(m.id) : memSel.delete(m.id))); document.querySelectorAll("[data-mem-check]").forEach((c) => { c.checked = t0.checked; }); syncMembers(); return; }
-    const mv = t0.closest("[data-mem-view]");
-    if (mv) { ui.memOpen = ui.memOpen === mv.dataset.memView ? null : mv.dataset.memView; $("#mem-rows").innerHTML = memberRows(); syncMembers(); const b = $(`[data-mem-view="${mv.dataset.memView}"]`); if (b) b.focus(); return; }
-    if (t0.closest("[data-mem-assign]")) { ui.assigning = true; syncMembers(); return; }
-    if (t0.closest("[data-mem-back]")) { ui.assigning = false; syncMembers(); return; }
-    if (t0.closest("[data-mem-clear]")) { memSel.clear(); document.querySelectorAll("[data-mem-check]").forEach((c) => { c.checked = false; }); syncMembers(); return; }
-    const mm = t0.closest("[data-mem-module]");
-    if (mm) {
-      const title = mm.dataset.memModule, who = S.members.filter((m) => memSel.has(m.id) && !m.assigned.includes(title));
-      const n = memSel.size; who.forEach((m) => m.assigned.push(title));
-      memSel.clear(); ui.assigning = false; render();
-      showToast(`Assigned ${title} to ${n} ${n === 1 ? "member" : "members"}`, () => { who.forEach((m) => m.assigned.splice(m.assigned.indexOf(title), 1)); render(); });
-      return;
-    }
-    const pickedApp = SAMPLE.applications.find((a) => a.id === parts()[1]) || appSets()[appFilter][0];
-    const f = e.target.closest("[data-filter]");
-    if (f) { appFilter = f.dataset.filter; deciding = null; if (parts()[1]) location.hash = "#/applications"; else render(); return; }
-    const d = e.target.closest("[data-decide]");
-    if (d && pickedApp) { deciding = { id: pickedApp.id, kind: d.dataset.decide }; decideError = ""; render(); $("#msg").focus(); return; }
-    if (e.target.closest("[data-cancel]")) { deciding = null; decideError = ""; render(); return; }
-    if (e.target.closest("[data-confirm]") && pickedApp && deciding) {
-      const msg = $("#msg").value.trim();
-      if (deciding.kind === "decline" && !msg) { decideError = "Write a short message so they know why."; render(); $("#msg").focus(); return; }
-      const was = { status: pickedApp.status, decided_days: pickedApp.decided_days, decided_by: pickedApp.decided_by, decision_message: pickedApp.decision_message };
-      const ok = deciding.kind === "approve", app = pickedApp;
-      Object.assign(app, { status: ok ? "approved" : "declined", decided_days: 0, decided_by: "you", decision_message: msg });
-      deciding = null; decideError = "";
-      // Like clearing a tray: the reviewed one leaves, the next one is already open, and Undo is right there.
-      const nextUp = SAMPLE.queue[0];
-      saveDecision(app, was);
-      showToast(`${ok ? "Approved" : "Declined"} ${app.name}`, () => { undoDecision(app, was); Object.assign(app, was); go("#/applications/" + app.id); });
-      go(nextUp && appFilter === "waiting" ? "#/applications/" + nextUp.id : "#/applications/" + app.id);
-      return;
-    }
-    if (e.target.closest("[data-add-note]") && pickedApp) {
-      const body = $("#note").value.trim();
-      if (body) {
-        const note = { author: SAMPLE.profile.full_name, days: 0, body }, app = pickedApp;
-        app.notes.push(note); render(); showToast("Saved note");
-        if (app.live) Hub.addNote(app.user_id, body).catch(() => { app.notes.splice(app.notes.indexOf(note), 1); render(); showToast("Couldn't save that note. Try again."); });
+      document.body.classList.remove("focus"); view.className = "";
+      if (mode === "loading") { view.innerHTML = `<div class="loading" role="status"><span class="sr">Signing you in</span><i></i><i></i><i></i></div>`; shown = ""; return; }
+      if (visiting) {
+        const keep = $("#globe"), first = !keep, pw = $("#fly-pw") ? $("#fly-pw").value : ""; view.innerHTML = viewVisit(); if (pw && $("#fly-pw")) $("#fly-pw").value = pw;
+        if (keep) $("#globe").replaceWith(keep); else { const c = $("#globe"); globe = window.HubGlobe(c); c.addEventListener("click", (e) => { const b = c.getBoundingClientRect(), id = globe.hit(e.clientX - b.left, e.clientY - b.top); if (id) pickState(id); }); flown = null; }
+        const at = visit.sent ? "sent" : visit.step + visit.state; if (at !== flown) { flyTo(first); flown = at; } else if (globe.ontick) flyTo(true);
+        shown = "visit"; return;
       }
-      return;
+      const typed = ["g-name", "g-pw"].map((id) => [id, $("#" + id)]).filter((x) => x[1]).map((x) => [x[0], x[1].value]); view.innerHTML = viewGate(); rollDots($(".crest"));
+      if (shown === "gate" + gate.view) typed.forEach(([id, v]) => { if ($("#" + id)) $("#" + id).value = v; }); // a redraw never loses what's typed
+      shown = "gate" + gate.view; return;
     }
-    const t = e.target;
-    if (t.matches("[data-doc-check]")) { t.checked ? docSel.add(t.dataset.docCheck) : docSel.delete(t.dataset.docCheck); syncBulk(); return; }
-    if (t.matches("[data-doc-all]")) { docSel.clear(); if (t.checked) SAMPLE.docsWaiting.forEach((x) => docSel.add(x.id)); document.querySelectorAll("[data-doc-check]").forEach((c) => { c.checked = t.checked; }); syncBulk(); return; }
-    const df = t.closest("[data-doc-filter]");
-    if (df) { docFilter = df.dataset.docFilter; docSel.clear(); docOpen = null; render(); return; }
-    const dv = t.closest("[data-doc-view]");
-    if (dv) { docOpen = docOpen === dv.dataset.docView ? null : dv.dataset.docView; render(); const b = $(`[data-doc-view="${dv.dataset.docView}"]`); if (b) b.focus(); return; }
-    const da = t.closest("[data-doc-act]");
-    if (da) { decideDocs([da.dataset.id], da.dataset.docAct); return; }
-    const bulk = t.closest("[data-bulk]");
-    if (bulk) { decideDocs([...docSel], bulk.dataset.bulk); return; }
-    if (t.closest("[data-bulk-clear]")) { docSel.clear(); document.querySelectorAll("[data-doc-check]").forEach((c) => { c.checked = false; }); syncBulk(); return; }
-    const step = e.target.closest("[data-step]");
-    if (step) { const o = SAMPLE.onboarding[+step.dataset.step]; o.done = !o.done; render(); }
+    const r = route(), page = PAGES[r] && PAGES[r][role], key = role + location.hash;
+    shell(r); if (r !== "training" || !parts()[1]) play = null;
+    const html = page ? page(parts()[1]) : `${title("Page not found")}<a class="btn main" href="#/home">Go home</a>`;
+    const focus = r === "training" && !!parts()[1] && role !== "staff";
+    document.body.classList.toggle("focus", focus); view.innerHTML = html;
+    if (key !== shown && !focus) { view.classList.remove("in"); void view.offsetWidth; view.classList.add("in"); } else view.classList.remove("in");
+    shown = key; syncBulk();
+    document.title = (r === "home" ? "" : (NAV[role].find((n) => n[0] === r) || [0, cap(r)])[1] + " · ") + "USAFL Umpires Hub";
+    const tg = $("#trip-globe"); if (tg) { const from = (PORTS[S.visit.state] || { at: INLAND }).at, g = window.HubGlobe(tg); tg._g = g; g.go({ from, t: 0.5, at: [-155, 6], zoom: 1, route: true }, true); g.go({ from, t: 1, at: [-155, 6], zoom: 1, route: true, ms: 2200 }); g.spinnable(); }
+  }
+  const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
+  function applyTheme() { const t = store.get("usafl.theme"), d = t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches); document.documentElement.dataset.theme = d ? "dark" : "light"; $("#theme-color").content = d ? "#0e0e0d" : "#eae9e4"; if (NATIVE) window.Capacitor.Plugins.StatusBar.setStyle({ style: d ? "DARK" : "LIGHT" }).catch(() => {}); [globe, ($("#trip-globe") || {})._g].forEach((g) => { if (g) g.repaint(); }); }
+  function pickState(id) { visit.state = id; visitError = ""; visitDir = false; saveVisit(); render(); const b = id === "OTHER" ? $('[data-v="place"]') : $(`[data-state="${id}"]`); if (b) b.focus({ preventScroll: id !== "OTHER" }); }
+
+  // ---------- events ----------
+  document.addEventListener("click", (e) => {
+    const t = e.target, on = (s) => t.closest(s); let b;
+    if (NATIVE && (b = on("a[download]"))) { // the app's web view can't download, so the file goes to the share sheet
+      e.preventDefault(); const P = window.Capacitor.Plugins;
+      P.Filesystem.writeFile({ path: b.download, directory: "CACHE", encoding: "utf8", data: decodeURIComponent(b.href.slice(b.href.indexOf(",") + 1)) }).then((f) => P.Share.share({ files: [f.uri] })).catch(() => {}); return;
+    }
+    if (on("[data-undo]")) { $("#toast").classList.remove("on"); if (undo) undo(); undo = null; return; }
+    if (on("[data-close]")) return closeSheet();
+    if ((b = on("[data-rl]"))) { const v = $("video", dlg); if (b.dataset.rl === "mute") v.muted = !v.muted; else if (v.paused) v.play().catch(() => {}); else v.pause(); return; }
+    if ((b = on("[data-copy]"))) { const m = b.dataset.copy; (navigator.clipboard ? navigator.clipboard.writeText(m) : Promise.reject()).then(() => toast(`Copied ${m}`), () => toast(`Couldn't copy. It's ${m}`)); return; }
+    if ((b = on("[data-ui]"))) { const [k, v] = b.dataset.ui.split("="); ui[k] = v; docSel.clear(); if (b.tagName === "A") return; if ((k === "apps" || k === "disc" || k === "stage") && parts()[1]) location.hash = "#/applications"; else render(); const f = $(`[data-ui="${k}=${v}"]`); if (f) f.focus({ preventScroll: true }); return; }
+    if ((b = on("[data-theme]")) && b.tagName === "BUTTON") { if (b.dataset.theme) store.set("usafl.theme", b.dataset.theme); else try { localStorage.removeItem("usafl.theme"); } catch (x) {} applyTheme(); render(); return; }
+    // training
+    if ((b = on("[data-answer]"))) return playStep("answer", b.dataset.answer);
+    if ((b = on("[data-play]"))) return playStep(b.dataset.play);
+    // the journey
+    if ((b = on("[data-state]"))) return pickState(b.dataset.state);
+    if ((b = on("[data-one]"))) { const f = b.dataset.one; visit[f] = b.dataset.val; visitError = ""; visitDir = false; saveVisit(); render(); ($('[data-v="heardOther"]') || $(`[data-one="${f}"][aria-checked="true"]`)).focus(); return; }
+    if ((b = on("[data-many]"))) { const d = b.dataset.many; visit.disciplines = visit.disciplines.includes(d) ? visit.disciplines.filter((x) => x !== d) : ["field", "boundary", "goal"].filter((x) => x === d || visit.disciplines.includes(x)); visitError = ""; visitDir = false; saveVisit(); render(); $(`[data-many="${d}"]`).focus(); return; }
+    if (on("[data-weekend]")) return weekendSheet();
+    if (on("[data-coming]")) return stageSheet();
+    if (on("[data-dates]")) return datesSheet();
+    if ((b = on("[data-look]"))) { const g = ($("#trip-globe") || {})._g; if (g) g.look(b.dataset.look === "to" ? [-84.67, 39.05] : (PORTS[S.visit.state] || { at: INLAND }).at); return; }
+    if ((b = on("[data-day]"))) return pickDay(b.dataset.day);
+    if ((b = on("[data-month]"))) { picking.at += +b.dataset.month; return drawCal(`[data-month="${b.dataset.month}"]`); }
+    if (on("[data-savedates]")) return saveDates();
+    if ((b = on("[data-stage]"))) return setStage(+b.dataset.stage);
+    if ((b = on("[data-step]"))) { // unfold in place so it can animate
+      const s = S.visitSteps[+b.dataset.step].title, open = !stepsOpen.has(s); stepsOpen[open ? "add" : "delete"](s);
+      b.closest(".task").classList.toggle("open", open); b.setAttribute("aria-expanded", open); $("#step-" + b.dataset.step).inert = !open; $(".how span", b).textContent = open ? "Close" : "How to"; return;
+    }
+    if ((b = on("[data-fly]"))) { const a = b.dataset.fly; if (a === "next") flyNext(1); else if (a === "back") flyNext(-1); else if (a === "resend") resendVisit(); else if (a === "enter") startLive(); else if (a === "signin") { openGate("in", { email: visit.email }); go("#/home"); } return; }
+    // sign in and out
+    if (on("[data-preview]")) { mode = "preview"; go("#/home"); return; }
+    if (on("[data-signin]") || on("[data-signout]")) { const live = mode === "live"; mode = "gate"; me = null; Object.assign(gate, { view: "in", mail: "", error: "", notice: live ? "You're signed out." : "" }); if (live) { Hub.signOut(); history.replaceState(null, "", location.pathname + location.search + "#/home"); } render(); scrollTo(0, 0); return; }
+    if (on("[data-resend]")) return resendMail();
+    if (on("[data-google]")) { sessionStorage.setItem("usafl.hub.viaGoogle", "1"); Hub.googleUrl(location.origin + "/").then((u) => { location.href = u; }, () => toast("Google sign-in isn't available in this browser. Use your password.")); return; }
+    if ((b = on("[data-gate]"))) { if ($("#g-email")) gate.email = $("#g-email").value.trim(); openGate(b.dataset.gate); const f = $("#gate-form input"); if (f) f.focus({ preventScroll: true }); return; }
+    if ((b = on("[data-peek]"))) { const i = $("#" + b.dataset.peek), show = i.type === "password"; i.type = show ? "text" : "password"; b.textContent = show ? "Hide" : "Show"; b.setAttribute("aria-label", show ? "Hide password" : "Show password"); return; }
+    if (on("[data-password]")) return passwordSheet();
+    // everyday
+    if (on("[data-reel]")) return openReel();
+    if ((b = on("[data-check]"))) {
+      const [k, i] = b.dataset.check.split(":"), o = (k === "visit" ? S.visitSteps : S.onboarding)[+i]; if (k === "visit" && +i === 0) return;
+      o.done = !o.done; if (k === "visit" && mode === "live") keepTicks(); render(); const f = $(`[data-check="${k}:${i}"]`); if (f) f.focus({ preventScroll: true }); return;
+    }
+    if ((b = on("[data-withdraw]"))) { const was = S.application.status; S.application.status = b.dataset.withdraw; render(); toast(b.dataset.withdraw === "withdrawn" ? "EOI withdrawn" : "EOI sent", () => { S.application.status = was; render(); }); return; }
+    if ((b = on("[data-save]"))) return saveProfile(b);
+    if (on("[data-nophoto]")) return setPhoto(null);
+    // committee
+    if (on("[data-write]")) return writeSheet();
+    if ((b = on("[data-post]"))) {
+      const ti = $("#an-t").value.trim(), bo = $("#an-b").value.trim(), draft = b.dataset.post === "draft"; if (!ti || !bo) { $("#an-e").hidden = false; $(ti ? "#an-b" : "#an-t").focus(); return; }
+      const p = { title: ti, body: bo, days: 0, audience: $("#an-a").value || null, draft }; S.announcements.unshift(p); closeSheet(); render(); toast(draft ? "Draft saved" : `Sent to ${AUDIENCE[p.audience || ""]}`, () => { S.announcements.splice(S.announcements.indexOf(p), 1); render(); }); return;
+    }
+    if ((b = on("[data-send]"))) { const p = S.announcements[+b.dataset.send]; p.draft = false; p.days = 0; render(); toast(`Sent to ${AUDIENCE[p.audience || ""]}`, () => { p.draft = true; render(); }); return; }
+    if ((b = on("[data-docact]"))) return decideDocs([b.dataset.id], b.dataset.docact);
+    if ((b = on("[data-bulk]"))) { if (b.dataset.bulk === "clear") { docSel.clear(); memSel.clear(); render(); } else decideDocs([...docSel], b.dataset.bulk); return; }
+    if (on("[data-assign-open]")) return assignSheet();
+    if ((b = on("[data-assign]"))) { const m = TRAINING.find((x) => x.id === b.dataset.assign), who = S.members.filter((x) => memSel.has(x.id) && !x.assigned.includes(m.title)), n = memSel.size; who.forEach((x) => x.assigned.push(m.title)); memSel.clear(); closeSheet(); render(); toast(`${m.title} assigned to ${plural(n, "umpire")}`, () => { who.forEach((x) => x.assigned.splice(x.assigned.indexOf(m.title), 1)); render(); }); return; }
+    if ((b = on("[data-member]"))) return memberSheet(b.dataset.member);
+    const app = role === "staff" && route() === "applications" ? currentApp() : null;
+    if (!app) return;
+    if (on("[data-note]")) { const body = $("#note").value.trim(); if (!body) { $("#note").focus(); return; } const n = { author: S.profile.full_name, days: 0, body }; app.notes.push(n); render(); toast("Note saved"); if (app.live) Hub.addNote(app.user_id, body).catch(() => { app.notes.splice(app.notes.indexOf(n), 1); render(); toast("Couldn't save that note. Try again."); }); }
   });
+  function saveProfile(btn) {
+    const P = S.profile; ["full_name", "preferred_name", "phone", "city", "state", "home_club"].forEach((k) => { P[k] = $("#pf-" + k).value.trim(); });
+    if (!P.full_name) P.full_name = mode === "live" ? me.full_name || me.email.split("@")[0] : "Sam Carter";
+    P.disciplines = $$("[data-disc]:checked").map((c) => c.dataset.disc);
+    if (mode !== "live") { render(); toast("Saved"); return; }
+    btn.disabled = true; const nul = (v) => v || null;
+    Hub.saveProfile({ full_name: P.full_name, preferred_name: nul(P.preferred_name), phone: nul(P.phone), city: nul(P.city), state: nul(P.state), home_club: nul(P.home_club), disciplines: P.disciplines })
+      .then((row) => { useProfile(row); render(); toast("Saved"); }, () => { btn.disabled = false; toast("Couldn't save your profile. Try again."); });
+  }
   document.addEventListener("change", (e) => {
-    const up = e.target.closest("[data-upload]");
-    if (!up || !up.files.length) return;
-    const c = SAMPLE.compliance.find((x) => x.id === up.dataset.upload), was = { status: c.status, file: c.file };
-    c.status = "pending_review"; c.file = up.files[0].name;
-    render(); showToast(`Sent ${c.name} to the committee`, () => { Object.assign(c, was); render(); });
+    if (e.target.id === "pf-photo" && e.target.files[0]) { setPhoto(e.target.files[0]); e.target.value = ""; return; }
+    const t = e.target;
+    if (t.matches("[data-role]")) { role = t.value; if (mode !== "live") store.set("usafl.hub.previewRole", role); memSel.clear(); docSel.clear(); go("#/home"); scrollTo(0, 0); return; }
+    if (t.matches("[data-doc], [data-mem]")) { const s = t.dataset.doc ? docSel : memSel, id = t.dataset.doc || t.dataset.mem; t.checked ? s.add(id) : s.delete(id); syncBulk(); return; }
+    if (t.matches("[data-upload]") && t.files.length) { const c = S.compliance.find((x) => x.id === t.dataset.upload), was = { status: c.status, file: c.file }; c.status = "pending_review"; c.file = t.files[0].name; render(); toast(`${c.name} sent to the committee`, () => { Object.assign(c, was); render(); }); }
   });
-  document.addEventListener("input", (e) => {
-    const fv = e.target.dataset && e.target.dataset.v;
-    if (fv) {
-      visit[fv] = e.target.value; saveVisit();
-      if (fv === "first" || fv === "last" || fv === "league") { const dd = document.querySelectorAll(".pass-facts dd"), name = [visit.first, visit.last].filter(Boolean).join(" ").trim(), put = (el, t) => { el.textContent = t; el.classList.toggle("blank", !t); }; put(dd[0], name); if (fv === "league") put(dd[1], visit.league); }
-      return;
-    }
-    if (e.target.id !== "mem-q") return;
-    ui.q = e.target.value; ui.memOpen = null; $("#mem-rows").innerHTML = memberRows(); syncMembers();
-  });
+  document.addEventListener("input", (e) => { const t = e.target; if (t.dataset.v) { visit[t.dataset.v] = t.value; saveVisit(); } else if (t.id === "mem-q") { ui.q = t.value; $("#mem-rows").innerHTML = memRows(); $("#mem-mail").innerHTML = memMail(); } else if (t.id === "eoi-q") { ui.find = t.value; $("#eoi-rows").innerHTML = natRows(); } });
   document.addEventListener("submit", (e) => {
-    if (e.target.id === "visit-form") { e.preventDefault(); visitNext(); return; }
-    if (e.target.id !== "signin") return;
-    e.preventDefault();
-    const email = $("#si-email").value.trim();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { gate.error = "Enter your email address, like name@example.com."; render(); $("#si-email").focus(); return; }
-    sendLink(email);
+    e.preventDefault(); const id = e.target.id;
+    if (id === "fly-form") return flyNext(1);
+    if (id === "gate-form") return gateSubmit();
+    if (id === "pw-form") return changePassword();
   });
-  addEventListener("hashchange", () => {
-    deciding = null; decideError = ""; render(); $("#main").scrollTop = 0;
-    if (appsLive && mode === "live" && route() === "applications" && !parts()[1]) refreshApplications();
-  });
+  addEventListener("hashchange", () => { if (dlg.open) closeSheet(); docSel.clear(); memSel.clear(); render(); scrollTo(0, 0); if (appsLive && mode === "live" && route() === "applications" && !parts()[1]) refreshApplications(); });
+  let rz = 0; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (globe && $("#globe")) flyTo(true); const g = ($("#trip-globe") || {})._g; if (g) g.repaint(); }, 80); });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+
   // ---------- boot ----------
-  // Design-preview switches (sample data only): ?preview=nogames, ?preview=offseason
-  const pv = new URLSearchParams(location.search).get("preview");
-  if (pv === "nogames" || pv === "offseason") SAMPLE.appointments = [];
-  if (pv === "offseason") SAMPLE.events = [];
-  const back = Hub.takeRedirect(location.hash);
-  if (back) history.replaceState(null, "", location.pathname + "#/home");
-  if (back === "error") gate.notice = "That link has expired or was already used. Enter your email for a new one.";
-  if (Hub.signedIn) startLive(); else render();
+  // ?preview=nogames and ?preview=offseason show the empty states (sample data only).
+  const pv = new URLSearchParams(location.search).get("preview"); if (pv === "nogames" || pv === "offseason") S.appointments = []; if (pv === "offseason") S.events = [];
+  applyTheme();
+  const google = Hub.takeGoogle(location.hash); if (google) history.replaceState(null, "", location.pathname + "#/home");
+  const back = Hub.takeRedirect(/[?&]error=/.test(location.search) ? location.search.slice(1) : location.hash); if (back) history.replaceState(null, "", location.pathname + "#/home");
+  const viaGoogle = sessionStorage.getItem("usafl.hub.viaGoogle"); sessionStorage.removeItem("usafl.hub.viaGoogle");
+  const noGoogle = "Google sign-in didn't finish. Try again, or use your password.";
+  if (back === "error") gate.notice = viaGoogle ? noGoogle : "That link has expired or was already used. Sign in, or reset your password.";
+  if (google) { mode = "loading"; render(); google.then(startLive, () => { mode = "gate"; gate.view = "in"; gate.notice = noGoogle; render(); checkGoogle(); }); }
+  else if (back === "reset") { gate.view = "new"; render(); } else if (Hub.signedIn) startLive(); else render();
+  if (!Hub.signedIn && !google) checkGoogle();
 })();

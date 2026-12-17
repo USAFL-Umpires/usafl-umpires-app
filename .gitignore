@@ -14,3 +14,7 @@ photos-in/
 
 # Local-only Worker secrets for `wrangler dev` (never commit)
 .dev.vars
+
+# Phone app: copied or built files (see native/README.md)
+native/node_modules/
+native/www/
