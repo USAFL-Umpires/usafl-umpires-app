@@ -51,7 +51,7 @@
     S.profile = { full_name: name, preferred_name: row.preferred_name || name.split(" ")[0], email: row.email, phone: row.phone || "", city: row.city || "", state: row.state || "", home_club: row.home_club || "", disciplines: row.disciplines || [], bio: row.bio || "" };
   }
   const parts = () => location.hash.replace(/^#\/?/, "").split("/"), route = () => parts()[0] || "home";
-  const ui = { games: "upcoming", train: "all", apps: "waiting", docs: "waiting", mem: "all", q: "" };
+  const ui = { games: "upcoming", train: "all", apps: "waiting", stage: "", docs: "waiting", mem: "all", q: "" };
 
   // ---------- small parts ----------
   const title = (t, side = "") => `<div class="title"><h1>${esc(t)}</h1>${side}</div>`;
@@ -113,12 +113,12 @@
       ${trainTile("sand s4")}${reelTile("s3 fill")}</div>`;
   }
   function homeVisitor() {
-    const st = S.visitStatus, at = st === "approved" ? 3 : st === "under_review" ? 1 : 0, next = S.visitSteps.find((s) => !s.done), p = PORTS[S.visit.state];
+    const st = S.visitStatus, next = S.visitSteps.find((s) => !s.done), p = PORTS[S.visit.state];
     return `<div class="bento"><div class="tile pass s5">${ticket(S.profile.full_name, S.visit, readiness())}</div>
       <a class="tile globe-tile s7 tall" href="#/trip">${`<canvas id="trip-globe" data-r="0.44" data-cy="0.54" aria-hidden="true"></canvas>`}${top("Your trip", go45())}${p ? `<div class="odo"><b>${Math.round(tripGlobeKm(p)).toLocaleString("en-US")} km</b><span>from ${p.name}</span></div>` : ""}</a>
       <a class="tile clay s5" href="#/checklist">${top("Next", go45())}<div class="push">${beside(next ? next.art || "list" : "plane", `<h2>${next ? esc(next.title) : "You're ready to go"}</h2>`)}</div></a>
       <section class="tile sand s5 half">${top("Nationals 2027")}<div class="push">${beside("calendar", fig(daysTo(NATS.starts), "days"))}</div></section>
-      <section class="tile s7 half">${top("Your spot")}<div class="push">${beside("flags", `<h2>${st === "approved" ? "Confirmed" : st === "declined" ? "Not this time" : st === "withdrawn" ? "Withdrawn" : "You're on the list"}</h2>`)}${dots([true, at > 0, at > 2])}</div></section></div>
+      ${st === "declined" || st === "withdrawn" ? `<section class="tile s7 half">${top("Your spot")}<div class="push">${beside("flags", `<h2>${st === "declined" ? "Not this time" : "Withdrawn"}</h2>`)}</div></section>` : `<button class="tile s7 half" data-coming aria-haspopup="dialog">${top("Are you coming?", `<span class="chip">Change</span>`)}<div class="push" style="width:100%">${beside("flags", `<h2>${S.visitStage == null ? "Let us know" : STAGES[S.visitStage][0]}</h2>`)}${dots(STAGES.map((_, i) => S.visitStage != null && (i < S.visitStage || S.visitStage === 3)))}</div></button>`}</div>
       ${S.visitMessage ? `<div class="said" style="background:var(--bg);margin-top:12px"><b>From the committee</b>${esc(S.visitMessage)}</div>` : ""}`;
   }
   function homeStaff() {
@@ -240,10 +240,20 @@
   // can come, then "See the weekend" for the rest. It's all on their Trip page once they've signed up.
   const plan = (rows) => `<dl class="plan">${rows.map((r) => `<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join("")}</dl>`;
   const mailTo = (a) => `<a href="mailto:${a}">${a}</a>`;
-  const COSTS = [["Flights", "You book and pay for your own, including your US connection"], ["Stay", "We'll try to find you a place for the 4 nights"]];
+  const COSTS = [["Flights", "You book and pay for your own, including your US connection"], ["Stay", "We will endeavour to get you accommodation for 4 nights in an umpires' hotel"]];
   const WEEKEND = [["Fri 15", "Umpiring activity in teams, with all disciplines together"], ["Sat 16", "Games from 9am to 5pm, then dinner, awards and Grand Final appointments"], ["Sun 17", "Games from 9am, with the Grand Finals in the afternoon"]];
   const GAMES = [["Men", "5 senior divisions"], ["Women", "Up to 2 senior divisions"], ["Juniors", "None"]];
   const ASK = [["Email", `${mailTo("liam.usafl@gmail.com")}<br />or Steve Butler at ${mailTo("doot3875@gmail.com")}`]];
+  // How sure a visitor is about coming. They set it themselves and can change it any time; the committee sees it under Nationals.
+  const STAGES = [["Just following along", "Keep me posted"], ["Hoping to come", "I'd like more info before I decide"], ["Coming, not booked yet", "I've decided, I just need to book"], ["Booked in", "Flights are booked and I'm 100% coming"]];
+  const stageSheet = () => sheet(`<h2>Are you coming to Nationals?</h2><p style="margin-top:8px;color:var(--ink-2);font-size:17px">You can change this any time</p><div class="opts" role="radiogroup" aria-label="Are you coming to Nationals?" style="margin-top:20px">${STAGES.map((s, i) => `<button class="choice" role="radio" aria-checked="${S.visitStage === i}" data-stage="${i}"><span class="grow">${s[0]}<small>${s[1]}</small></span><span class="tick">${icon("check")}</span></button>`).join("")}</div>`);
+  function setStage(n) {
+    const was = S.visitStage; closeSheet(); if (n === was) return;
+    S.visitStage = n; render(); const back = $("[data-coming]"); if (back) back.focus({ preventScroll: true });
+    const done = () => toast(n === 3 ? "You're booked in. See you in Ohio" : "Thanks, we've updated that");
+    if (mode !== "live") return done();
+    Hub.setStage(n).then(done).catch(() => { if (S.visitStage === n) { S.visitStage = was; render(); } toast("Couldn't save that. Try again."); });
+  }
   const weekendSheet = () => sheet(`<h2>Nationals 2027</h2>${plan([["Where", `${NATS.venue}, ${NATS.place}, just north of Cincinnati`]].concat(WEEKEND))}<h3 class="sect">Football</h3>${plan(GAMES)}<h3 class="sect">Questions</h3>${plan(ASK)}`);
   const PORTS = {
     VIC: { code: "MEL", name: "Melbourne", state: "Victoria", at: [144.84, -37.67], side: "l", dy: 4 }, NSW: { code: "SYD", name: "Sydney", state: "New South Wales", at: [151.18, -33.95] },
@@ -350,9 +360,17 @@
     const row = await Hub.saveProfile({ full_name: name || null, preferred_name: (name || "").split(" ")[0] || null, state: known ? answers.state : null, city: known ? null : answers.state, country: known ? "Australia" : null, home_club: answers.league || null, disciplines: answers.disciplines });
     return { app, row };
   }
+  let stepsOpen = null; // which steps are unfolded; the first unfinished one starts open so it's clear they unfold
+  const stepLink = (u) => u.replace("%PORT%", (PORTS[S.visit.state] || PORTS.VIC).code);
   function viewChecklist() {
-    const G = [...new Set(S.visitSteps.map((s) => s.group))];
-    return title("Checklist", `<span class="tag num">${S.visitSteps.filter((s) => s.done).length} of ${S.visitSteps.length}</span>`) + G.map((g, i) => `<h2 class="sect" ${i ? "" : 'style="margin-top:0"'}>${g}</h2>${checks(S.visitSteps.filter((s) => s.group === g), "visit")}`).join("");
+    const all = S.visitSteps, G = [...new Set(all.map((s) => s.group))];
+    if (!stepsOpen) { const first = all.find((s) => !s.done && s.how); stepsOpen = new Set(first ? [first.title] : []); }
+    const step = (s) => { const i = all.indexOf(s), open = stepsOpen.has(s.title);
+      const tick = `<button class="check" role="checkbox" aria-checked="${s.done}" aria-label="${esc(s.title)}" data-check="visit:${i}"><span class="box">${icon("check")}</span></button>`;
+      if (!s.how) return `<li class="task ${s.done ? "done" : ""}"><div class="row">${tick}<span class="name"><b>${esc(s.title)}</b></span></div></li>`;
+      return `<li class="task ${s.done ? "done" : ""} ${open ? "open" : ""}"><div class="row">${tick}<button class="name" data-step="${i}" aria-expanded="${open}" aria-controls="step-${i}"><span class="grow"><b>${esc(s.title)}</b><span class="sub">${esc(s.body)}</span></span><span class="how"><span>${open ? "Close" : "How to"}</span>${icon("chevron-down", "sm")}</span></button></div>
+        <div class="fold" id="step-${i}" ${open ? "" : "inert"}><div><div class="inside">${s.rows ? plan(s.rows) : ""}<ul>${s.how.map((h) => `<li>${esc(h)}</li>`).join("")}</ul><div class="acts">${s.stage ? `<button class="btn main" data-coming>Change your status</button>` : ""}${s.links.map((l, n) => { const web = l[1].startsWith("http"); return `<a class="btn ${!n && !s.stage ? "main" : ""}" href="${esc(stepLink(l[1]))}" ${web ? 'target="_blank" rel="noopener"' : ""}>${l[0]}${web ? icon("arrow-right", "sm") : ""}</a>`; }).join("")}</div></div></div></div></li>`; };
+    return title("Checklist", `<span class="tag num">${all.filter((s) => s.done).length} of ${all.length}</span>`) + G.map((g, i) => `<h2 class="sect" ${i ? "" : 'style="margin-top:0"'}>${g}</h2><ul class="rows todo">${all.filter((s) => s.group === g).map(step).join("")}</ul>`).join("");
   }
   function viewTrip() {
     const a = S.visit, p = PORTS[a.state], h = p ? hoursBehind(a.state) : 0;
@@ -365,7 +383,13 @@
   // ---------- committee: applications ----------
   const STATUS = { submitted: "New", under_review: "In review", approved: "Approved", declined: "Declined", withdrawn: "Withdrawn" };
   const waiting = (a) => a.status === "submitted" || a.status === "under_review";
-  const appSets = () => { const all = S.applications; return { waiting: all.filter(waiting).sort((a, b) => b.days - a.days), visiting: all.filter((a) => a.track), decided: all.filter((a) => !waiting(a)) }; };
+  const stageKey = (a) => (a.stage == null ? "none" : String(a.stage)), stageName = (a) => (a.stage == null ? "Hasn't said yet" : STAGES[a.stage][0]);
+  // Everyone coming from Australia, by how sure they are. Pick a group to see just them and email them together.
+  function stageBoard(list) {
+    const all = S.applications.filter((a) => a.track), groups = [3, 2, 1, 0].map((i) => [String(i), STAGES[i][0]]).concat(all.some((a) => a.stage == null) ? [["none", "Hasn't said yet"]] : []), to = list.map((a) => a.email).filter(Boolean);
+    return all.length ? `<section class="card stages"><div class="split">${groups.map(([k, label]) => { const n = all.filter((a) => stageKey(a) === k).length; return `<button data-ui="stage=${ui.stage === k ? "" : k}" aria-pressed="${ui.stage === k}" class="st-${k}"><b>${n}</b><span>${label}</span></button>`; }).join("")}</div>${to.length ? `<a class="btn" href="mailto:?bcc=${encodeURIComponent(to.join(","))}&subject=${encodeURIComponent("USAFL Nationals 2027")}">${icon("mail", "sm")} Email ${ui.stage ? (to.length === 1 ? "this umpire" : `these ${to.length}`) : to.length === 1 ? "them" : `all ${to.length}`}</a>` : ""}</section>` : "";
+  }
+  const appSets = () => { const all = S.applications; return { waiting: all.filter(waiting).sort((a, b) => b.days - a.days), visiting: all.filter((a) => a.track && (!ui.stage || stageKey(a) === ui.stage)).sort((a, b) => (b.stage == null ? -1 : b.stage) - (a.stage == null ? -1 : a.stage)), decided: all.filter((a) => !waiting(a)) }; };
   let appsLive = false, appsError = "", deciding = null, decideError = "";
   function answerPairs(a) {
     if (a.track === "nationals-2027") return [["From", a.state && PORTS[a.state] ? PORTS[a.state].state : a.state], ["League", a.league], ["Umpires", (a.disciplines || []).map(cap).join(", ")], ["Experience", a.years], ["Highest level", a.level], ["USAFL Nationals", a.been], ["Heard about us from", a.heard], ["Anything else", a.note]].filter((p) => p[1]);
@@ -376,7 +400,7 @@
     (await Hub.profilesByIds([...new Set(apps.flatMap((a) => [a.user_id, a.reviewed_by]).concat(notes.map((n) => n.author_id)).filter(Boolean))])).forEach((p) => { people[p.id] = p; });
     S.applications = apps.map((a) => {
       const p = people[a.user_id] || {}, an = a.answers || {}, disc = (an.disciplines && an.disciplines.length ? an.disciplines : p.disciplines || []).filter((d) => d !== "coach");
-      return { id: a.id, user_id: a.user_id, live: true, role: p.role, track: an.track || "", name: p.full_name || p.email || "No name yet", email: p.email || "", where: [p.city, p.state, p.country && p.country !== "USA" ? p.country : ""].filter(Boolean).join(", ") || "Location not given",
+      return { id: a.id, user_id: a.user_id, live: true, role: p.role, track: an.track || "", stage: a.travel_stage, stage_days: a.travel_stage_at ? daysSince(a.travel_stage_at) : null, name: p.full_name || p.email || "No name yet", email: p.email || "", where: [p.city, p.state, p.country && p.country !== "USA" ? p.country : ""].filter(Boolean).join(", ") || "Location not given",
         wants: disc[0] || "", wantsAll: disc.map(cap).join(", ") || "Not given", days: daysSince(a.submitted_at || a.created_at), status: a.status, club: p.home_club || "Not given", answers: answerPairs(an), decided_days: a.reviewed_at ? daysSince(a.reviewed_at) : 0, decided_by: (people[a.reviewed_by] || {}).full_name || "the committee", decision_message: a.decision_message || "",
         notes: notes.filter((n) => n.user_id === a.user_id).map((n) => ({ author: (people[n.author_id] || {}).full_name || "Committee", days: daysSince(n.created_at), body: n.body })) };
     });
@@ -403,10 +427,10 @@
       act = `<label class="field"><span>Message to ${esc(first)}${ok ? " (optional)" : ""}</span><textarea id="msg" rows="3" ${decideError ? 'aria-invalid="true" aria-describedby="msg-e"' : ""}></textarea></label>${decideError ? `<p class="err" id="msg-e" role="alert" style="margin-top:8px">${esc(decideError)}</p>` : ""}<div class="acts" style="margin-top:12px"><button class="btn ${ok ? "main" : "ink"}" data-confirm>${ok ? "Approve" : "Decline"} ${esc(first)}</button><button class="btn text" data-cancel>Cancel</button></div>`;
     } else if (cur && waiting(cur)) act = `<div class="acts"><button class="btn main" data-decide="approve">Approve</button><button class="btn" data-decide="decline">Decline</button></div>`;
     else if (cur) act = cur.status === "withdrawn" ? `<div class="said" style="margin:0"><b>Withdrawn by ${esc(first)}</b></div>` : `<div class="said" style="margin:0"><b>${STATUS[cur.status]} ${ago(cur.decided_days).toLowerCase()} by ${esc(cur.decided_by)}</b>${esc(cur.decision_message || "No message was sent")}</div>`;
-    return title("Applications", seg("apps", [["waiting", "Waiting", sets.waiting.length], ["visiting", "Nationals", sets.visiting.length], ["decided", "Decided"]])) + (appsError ? `<p class="said" role="status" style="margin:0 0 24px">${esc(appsError)}</p>` : "") +
-      `<div class="inbox ${id ? "picked" : ""}"><div class="rows list">${list.map((a) => `<a href="#/applications/${a.id}" ${cur && a.id === cur.id ? 'aria-current="true"' : ""}>${face(a.name)}<span class="grow"><b>${esc(a.name)}</b><span class="sub">${a.track && ui.apps !== "visiting" ? "Nationals 2027" : esc(a.where)}</span></span><span class="sub">${waiting(a) ? ago(a.days) : STATUS[a.status]}</span></a>`).join("") || `<p class="empty">${ui.apps === "waiting" ? "Nothing waiting" : ui.apps === "visiting" ? "No Visiting Umpires yet" : "No decisions yet"}</p>`}</div>
+    return title("Applications", seg("apps", [["waiting", "Waiting", sets.waiting.length], ["visiting", "Nationals", S.applications.filter((a) => a.track).length], ["decided", "Decided"]])) + (appsError ? `<p class="said" role="status" style="margin:0 0 24px">${esc(appsError)}</p>` : "") + (ui.apps === "visiting" ? stageBoard(list) : "") +
+      `<div class="inbox ${id ? "picked" : ""}"><div class="rows list">${list.map((a) => `<a href="#/applications/${a.id}" ${cur && a.id === cur.id ? 'aria-current="true"' : ""}>${face(a.name)}<span class="grow"><b>${esc(a.name)}</b><span class="sub">${ui.apps === "visiting" ? stageName(a) : a.track ? "Nationals 2027" : esc(a.where)}</span></span>${ui.apps === "visiting" ? (a.stage === 3 ? `<span class="tag ok">${icon("check", "sm")}<span class="sr">Booked in</span></span>` : "") : `<span class="sub">${waiting(a) ? ago(a.days) : STATUS[a.status]}</span>`}</a>`).join("") || `<p class="empty">${ui.apps === "waiting" ? "Nothing waiting" : ui.apps === "visiting" ? (ui.stage ? "Nobody here right now" : "No Visiting Umpires yet") : "No decisions yet"}</p>`}</div>
       ${cur ? `<article class="sheet-like"><a class="btn slim back" href="#/applications" style="margin-bottom:20px">${icon("chevron-left", "sm")} All</a><div class="person">${face(cur.name, "")}<div><h2>${esc(cur.name)}</h2><p>${esc(cur.where)}${cur.email ? `<br />${esc(cur.email)}` : ""}</p></div></div>${act}
-        <dl class="qa" style="margin-top:24px"><div><dt>Wants to umpire</dt><dd>${esc(cur.wantsAll || cap(cur.wants))}</dd></div>${cur.track ? "" : `<div><dt>Home club</dt><dd>${esc(cur.club)}</dd></div>`}${cur.answers.filter((q) => !(cur.track && q[0] === "Umpires")).map((q) => `<div><dt>${esc(q[0])}</dt><dd>${esc(q[1])}</dd></div>`).join("")}</dl>
+        <dl class="qa" style="margin-top:24px">${cur.track ? `<div><dt>Coming to Nationals</dt><dd>${stageName(cur)}${cur.stage != null && cur.stage_days != null ? `<br /><span style="color:var(--ink-2);font-weight:400">Updated ${ago(cur.stage_days).toLowerCase()}</span>` : ""}</dd></div>` : ""}<div><dt>Wants to umpire</dt><dd>${esc(cur.wantsAll || cap(cur.wants))}</dd></div>${cur.track ? "" : `<div><dt>Home club</dt><dd>${esc(cur.club)}</dd></div>`}${cur.answers.filter((q) => !(cur.track && q[0] === "Umpires")).map((q) => `<div><dt>${esc(q[0])}</dt><dd>${esc(q[1])}</dd></div>`).join("")}</dl>
         <h3>Committee notes</h3>${cur.notes.map((n) => `<div class="note-item"><b>${esc(n.author)}</b><span>${ago(n.days)}</span><p>${esc(n.body)}</p></div>`).join("")}<div class="stack" style="margin-top:12px"><label class="field"><span class="sr">Add a note</span><textarea id="note" rows="2" placeholder="Add a note"></textarea></label><div><button class="btn slim" data-note>Save note</button></div></div></article>` : ""}</div>`;
   }
 
@@ -545,7 +569,7 @@
           }
         }
         if (app && app.answers && app.answers.track === "nationals-2027") {
-          role = "visitor"; S.visitStatus = app.status; S.visitMessage = app.decision_message || "";
+          role = "visitor"; S.visitStatus = app.status; S.visitStage = app.travel_stage; S.visitMessage = app.decision_message || "";
           S.visit = Object.assign({ state: "", league: "", disciplines: [], years: "", level: "", been: "", note: "" }, app.answers);
           const ticks = store.get("usafl.hub.visitDone") || []; S.visitSteps.forEach((s, i) => { s.done = i === 0 || ticks.includes(s.title); });
           visit = blankVisit(); store.set("usafl.hub.visit", null);
@@ -653,6 +677,12 @@
     if ((b = on("[data-one]"))) { const f = b.dataset.one; visit[f] = b.dataset.val; visitError = ""; visitDir = false; saveVisit(); render(); ($('[data-v="heardOther"]') || $(`[data-one="${f}"][aria-checked="true"]`)).focus(); return; }
     if ((b = on("[data-many]"))) { const d = b.dataset.many; visit.disciplines = visit.disciplines.includes(d) ? visit.disciplines.filter((x) => x !== d) : ["field", "boundary", "goal"].filter((x) => x === d || visit.disciplines.includes(x)); visitError = ""; visitDir = false; saveVisit(); render(); $(`[data-many="${d}"]`).focus(); return; }
     if (on("[data-weekend]")) return weekendSheet();
+    if (on("[data-coming]")) return stageSheet();
+    if ((b = on("[data-stage]"))) return setStage(+b.dataset.stage);
+    if ((b = on("[data-step]"))) { // unfold in place so it can animate
+      const s = S.visitSteps[+b.dataset.step].title, open = !stepsOpen.has(s); stepsOpen[open ? "add" : "delete"](s);
+      b.closest(".task").classList.toggle("open", open); b.setAttribute("aria-expanded", open); $("#step-" + b.dataset.step).inert = !open; $(".how span", b).textContent = open ? "Close" : "How to"; return;
+    }
     if ((b = on("[data-fly]"))) { const a = b.dataset.fly; if (a === "next") flyNext(1); else if (a === "back") flyNext(-1); else if (a === "resend") resendVisit(); else if (a === "enter") startLive(); else if (a === "signin") { openGate("in", { email: visit.email }); go("#/home"); } return; }
     // sign in and out
     if (on("[data-preview]")) { mode = "preview"; go("#/home"); return; }
