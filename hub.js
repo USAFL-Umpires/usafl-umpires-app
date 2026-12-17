@@ -77,7 +77,7 @@
   // ---------- home ----------
   const top = (label, side = "") => `<div class="k"><span>${label}</span>${side}</div>`, go45 = () => `<span class="go-dot">${icon("arrow-right", "sm")}</span>`;
   const fig = (n, small = "") => `<div class="fig"><span>${n}</span>${small ? `<small>${small}</small>` : ""}</div>`;
-  const reelTile = (cls, label = "What we've been up to") => `<button class="tile dark film-tile ${cls}" data-reel><div class="push" style="width:100%"><h2>${label}</h2><i class="play">${icon("play")}</i></div></button>`;
+  const reelTile = (cls) => `<button class="tile dark film-tile ${cls}" data-reel><div class="push" style="width:100%"><h2>What we've been up to</h2><i class="play">${icon("play")}</i></div></button>`;
   const art = window.HUB_ART, beside = (pic, html) => `<div class="beside"><div>${html}</div>${art(pic)}</div>`;
   const dots = (list) => { const now = list.findIndex((x) => !x); return `<div class="dots" aria-hidden="true">${list.map((x, i) => `<i class="${x ? "on" : i === now ? "now" : ""}"></i>`).join("")}</div>`; };
   // A half ring in equal parts: one part per requirement, orange where something is missing.
@@ -116,10 +116,10 @@
     const st = S.visitStatus, next = S.visitSteps.find((s) => !s.done), p = PORTS[S.visit.state];
     return `<div class="bento"><div class="tile pass s5">${ticket(S.profile.full_name, S.visit, readiness())}</div>
       <a class="tile globe-tile s7 tall" href="#/trip">${`<canvas id="trip-globe" data-r="0.44" data-cy="0.54" aria-hidden="true"></canvas>`}${top("Your trip", go45())}${p ? `<div class="odo"><b>${Math.round(tripGlobeKm(p)).toLocaleString("en-US")} km</b><span>from ${p.name}</span></div>` : ""}</a>
-      <a class="tile clay s5" href="#/checklist">${top("Next", go45())}<div class="push">${beside(next ? next.art || "list" : "plane", `<h2>${next ? esc(next.title) : "You're ready to go"}</h2>`)}</div></a>
-      <section class="tile sand s4 half">${top("Nationals 2027")}<div class="push">${beside("calendar", fig(daysTo(NATS.starts), "days"))}</div></section>
-      ${st === "declined" || st === "withdrawn" ? `<section class="tile s5 half">${top("Your spot")}<div class="push">${beside("flags", `<h2>${st === "declined" ? "Not this time" : "Withdrawn"}</h2>`)}</div></section>` : `<button class="tile s5 half" data-coming aria-haspopup="dialog">${top("Are you coming?", `<span class="chip">Change</span>`)}<div class="push" style="width:100%">${beside("flags", `<h2>${S.visitStage == null ? "Let us know" : STAGES[S.visitStage][0]}</h2>`)}${dots(STAGES.map((_, i) => S.visitStage != null && (i < S.visitStage || S.visitStage === 3)))}</div></button>`}
-      ${reelTile("s3 fill", "See what last year was like")}</div>
+      ${next && next.flag ? `<a class="tile flag s5" href="#/checklist"><span class="push label"><span><small>Next</small><b>${esc(next.title)}</b></span>${go45()}</span></a>` : `<a class="tile clay s5" href="#/checklist">${top("Next", go45())}<div class="push">${beside(next ? next.art || "list" : "plane", `<h2>${next ? esc(next.title) : "You're ready to go"}</h2>`)}</div></a>`}
+      <section class="tile sand s4 half">${top("Nationals 2027")}<div class="push beside">${fig(daysTo(NATS.starts), "days")}<img class="badge" src="img/usafl.webp" width="577" height="314" alt="USAFL" /></div></section>
+      <button class="tile dark clip s3 half" data-reel><h2>See what last year was like</h2><span class="still"><img src="media/reel-poster.webp" width="720" height="1280" alt="" /><i class="play">${icon("play")}</i></span></button>
+      ${st === "declined" || st === "withdrawn" ? `<section class="tile s5 fill">${top("Your spot")}<div class="push">${beside("flags", `<h2>${st === "declined" ? "Not this time" : "Withdrawn"}</h2>`)}</div></section>` : `<button class="tile s5 fill" data-coming aria-haspopup="dialog">${top("Are you coming?", `<span class="chip">Change</span>`)}<div class="push" style="width:100%">${beside("flags", `<h2>${S.visitStage == null ? "Let us know" : STAGES[S.visitStage][0]}</h2>`)}${dots(STAGES.map((_, i) => S.visitStage != null && (i < S.visitStage || S.visitStage === 3)))}</div></button>`}</div>
       ${S.visitMessage ? `<div class="said" style="background:var(--bg);margin-top:12px"><b>From the committee</b>${esc(S.visitMessage)}</div>` : ""}`;
   }
   function homeStaff() {
