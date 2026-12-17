@@ -26,7 +26,41 @@
       rs.forEach(function (r) { if (new URL(r.scope).pathname === "/") r.update().catch(function () {}); });
     }).catch(function () {});
   </script>
+  <script>
+    // Until the Hub opens to everyone, signed-out visitors to the plain address see a coming soon page. Its one way in is
+    // for Visiting Umpires coming to Nationals 2027. Sign-in links, Google sign-in and the app itself skip straight past it.
+    (function () {
+      var h = location.hash, s = null;
+      try { s = localStorage.getItem("usafl.hub.session"); } catch (e) {}
+      if (!s && !window.Capacitor && /^(#\/?(home)?)?$/.test(h) && !/[?&](error|preview)=/.test(location.search)) {
+        document.documentElement.classList.add("soon"); document.title = "USAFL Umpires Hub | Coming soon";
+        addEventListener("hashchange", function () { document.documentElement.classList.remove("soon"); document.title = "USAFL Umpires Hub"; });
+      }
+    })();
+  </script>
+  <style>
+    #soon { display: none; } html.soon { overflow: hidden; } html.soon body > :not(#soon) { display: none !important; }
+    html.soon #soon { position: fixed; inset: 0; z-index: 100; display: grid; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: var(--page); color: #1a0c05; font: 500 17px/1.4 "Open Sauce One", -apple-system, BlinkMacSystemFont, sans-serif; }
+    .cs-panel { position: relative; overflow: hidden; display: grid; grid-template-rows: 1fr auto; justify-items: center; min-height: 0; border-radius: 28px; padding: clamp(20px, 4vh, 40px) 20px 4px; background: #f15822; text-align: center; }
+    .cs-panel canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.17; }
+    .cs-main { position: relative; align-self: center; display: grid; justify-items: center; width: 100%; max-width: 680px; }
+    .cs-main > img { display: block; width: auto; height: clamp(96px, 26vh, 230px); margin-bottom: clamp(16px, 3.5vh, 36px); }
+    .cs-main h1 { font-size: clamp(32px, min(10.5vw, 8.6vh), 68px); font-weight: 500; line-height: 1.03; letter-spacing: -0.035em; color: #1a0c05; }
+    .cs-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: clamp(20px, 4vh, 36px); }
+    .cs-pill { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 22px; border-radius: 24px; background: #171814; color: #fff; text-decoration: none; transition: background-color 0.15s, scale 0.15s; }
+    .cs-pill:hover { background: #33342e; } .cs-pill:active, .cs-aus:active { scale: 0.97; }
+    .cs-pill svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .cs-aus { display: inline-flex; align-items: center; gap: 12px; margin-top: 12px; min-height: 56px; padding: 6px 8px 6px 22px; border-radius: 28px; background: #fff; color: #171814; text-decoration: none; font-weight: 500; transition: scale 0.15s, box-shadow 0.15s; box-shadow: 0 1px 2px rgba(26, 12, 5, 0.12); } .cs-aus:hover { box-shadow: 0 6px 20px rgba(26, 12, 5, 0.18); }
+    .cs-aus i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #f15822; color: #1a0c05; font-style: normal; flex: none; } .cs-aus svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .cs-foot { position: relative; display: flex; gap: 4px; font-size: 14px; } .cs-foot a { padding: 12px; color: #1a0c05; text-decoration: none; } .cs-foot a:hover { text-decoration: underline; text-underline-offset: 3px; }
+    #soon a:focus-visible { outline: 3px solid #171814; outline-offset: 3px; }
+    @media (max-width: 560px) { .cs-pill { padding: 0 16px; gap: 8px; font-size: 15px; } .cs-pill svg { width: 18px; height: 18px; } .cs-aus { font-size: 15px; padding-left: 18px; text-align: left; } }
+    @media (max-width: 400px) { .cs-pill svg { display: none; } }
+    @media (max-height: 500px) { .cs-main > img { height: 22vh; margin-bottom: 10px; } .cs-main h1 { font-size: 30px; } .cs-main h1 br { display: none; } .cs-pills { margin-top: 14px; } .cs-pill { min-height: 44px; } .cs-aus { margin-top: 8px; min-height: 48px; } .cs-aus i { width: 34px; height: 34px; } .cs-foot a { padding: 8px 12px; } }
+    @media (prefers-reduced-motion: no-preference) { .cs-main > * { animation: cs-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; } .cs-main > :nth-child(2) { animation-delay: 0.08s; } .cs-main > :nth-child(3) { animation-delay: 0.16s; } .cs-main > :nth-child(4) { animation-delay: 0.24s; } @keyframes cs-rise { from { opacity: 0; translate: 0 14px; } } }
+  </style>
   <title>USAFL Umpires Hub</title>
+  <meta name="description" content="The USAFL Umpires Hub is coming soon." />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <meta name="apple-mobile-web-app-title" content="USAFL Umpires" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
@@ -35,12 +69,49 @@
   <link rel="stylesheet" href="hub.css" />
 </head>
 <body>
+  <div id="soon">
+    <div class="cs-panel">
+      <canvas aria-hidden="true"></canvas>
+      <div class="cs-main">
+        <img src="img/logo.webp" width="765" height="645" alt="USAFL Umpires Association" />
+        <h1>Umpires Hub <br />Coming soon</h1>
+        <nav class="cs-pills" aria-label="Find us">
+        <a class="cs-pill" href="https://www.instagram.com/usaflumps/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M16.900 7.100h.01"/></svg>Instagram</a>
+        <a class="cs-pill" href="https://www.facebook.com/usaflumpires/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 21.5v-8h3l.5-3.5h-3.5V8c0-1.1.5-1.9 1.9-1.9H18V3.1c-.5-.1-1.3-.2-2.2-.2-2.9 0-4.8 1.7-4.8 4.7V10H8v3.500h3v8z"/></svg>Facebook</a>
+        <a class="cs-pill" href="https://usaflua.org/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.500 2.600 3.700 5.600 3.700 9s-1.200 6.400-3.700 9c-2.500-2.600-3.700-5.600-3.700-9S9.500 5.600 12 3z"/></svg>usaflua.org</a>
+        </nav>
+        <a class="cs-aus" href="#/visit">Coming from Australia for Nationals 2027?<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></a>
+      </div>
+      <footer class="cs-foot"><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></footer>
+    </div>
+  </div>
   <header id="top"></header>
   <main id="view"></main>
   <nav id="tabs" aria-label="Main"></nav>
   <div id="bulk" role="region" aria-label="Selected"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <dialog id="sheet"></dialog>
+<script>
+    // The app's dot pattern: it rolls slowly, swells near the pointer, and holds still for people who prefer less motion.
+    (function () {
+      if (!document.documentElement.classList.contains("soon")) return;
+      var box = document.querySelector(".cs-panel"), cv = box.querySelector("canvas"), cx = cv.getContext("2d"), gap = 20, w = 0, h = 0, px = -999, py = -999, near = 0, want = 0;
+      var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      function draw(now) {
+        if (cv.clientWidth !== w || cv.clientHeight !== h) { w = cv.clientWidth; h = cv.clientHeight; var d = Math.min(devicePixelRatio || 1, 2); cv.width = w * d; cv.height = h * d; cx.setTransform(d, 0, 0, d, 0, 0); cx.fillStyle = "#1a0c05"; }
+        var t = still ? 0 : now / 1000, far = Math.hypot(w, h); near += (want - near) * 0.08;
+        cx.clearRect(0, 0, w, h); cx.beginPath();
+        for (var y = gap / 2; y < h; y += gap) for (var x = gap / 2; x < w; x += gap) {
+          var edge = Math.hypot((x - w / 2) / w, (y - h / 2) / h) * 1.9 - 0.62, wave = 0.5 + 0.5 * Math.sin((x * 0.8 + y) / far * 9 - t * 0.7), touch = near * Math.max(0, 1 - Math.hypot(x - px, y - py) / 150);
+          var r = Math.max(0, edge) * (2 + 6.5 * wave) + touch * 4; if (r > 0.4) { cx.moveTo(x + r, y); cx.arc(x, y, Math.min(r, 9), 0, 7); }
+        }
+        cx.fill(); if (!still) requestAnimationFrame(draw);
+      }
+      box.onpointermove = function (e) { var b = box.getBoundingClientRect(); px = e.clientX - b.left; py = e.clientY - b.top; want = 1; };
+      box.onpointerleave = function () { want = 0; };
+      if (still) new ResizeObserver(function () { draw(0); }).observe(box); else requestAnimationFrame(draw);
+    })();
+  </script>
   <script src="api.js"></script>
   <script src="hub-icons.js"></script>
   <script src="hub-art.js"></script>
