@@ -113,11 +113,11 @@
   }
   function homeVisitor() {
     const st = S.visitStatus, at = st === "approved" ? 3 : st === "under_review" ? 1 : 0, next = S.visitSteps.find((s) => !s.done), p = PORTS[S.visit.state];
-    return `<div class="bento"><div class="tile pass s5 tall">${ticket(S.profile.full_name, S.visit, readiness())}</div>
+    return `<div class="bento"><div class="tile pass s5">${ticket(S.profile.full_name, S.visit, readiness())}</div>
       <a class="tile globe-tile s7 tall" href="#/trip">${`<canvas id="trip-globe" data-r="0.44" data-cy="0.54" aria-hidden="true"></canvas>`}${top("Your trip", go45())}${p ? `<div class="odo"><b>${Math.round(tripGlobeKm(p)).toLocaleString("en-US")} km</b><span>from ${p.name}</span></div>` : ""}</a>
-      <section class="tile sand s4 half">${top("Nationals 2027")}<div class="push">${fig(daysTo(NATS.starts), "days")}</div></section>
-      <section class="tile s4 half">${top("Your spot")}<div class="push"><h2 style="margin-bottom:20px">${st === "approved" ? "Confirmed" : st === "declined" ? "Not this time" : st === "withdrawn" ? "Withdrawn" : "With the committee"}</h2>${dots([true, at > 0, at > 2])}</div></section>
-      <a class="tile clay s4 fill" href="#/checklist">${top("Next", go45())}<h2 class="push">${next ? esc(next.title) : "You're ready to go"}</h2></a></div>
+      <a class="tile clay s5" href="#/checklist">${top("Next", go45())}<h2 class="push">${next ? esc(next.title) : "You're ready to go"}</h2></a>
+      <section class="tile sand s5 half">${top("Nationals 2027")}<div class="push">${fig(daysTo(NATS.starts), "days")}</div></section>
+      <section class="tile s7 half">${top("Your spot")}<div class="push"><h2 style="margin-bottom:20px">${st === "approved" ? "Confirmed" : st === "declined" ? "Not this time" : st === "withdrawn" ? "Withdrawn" : "With the committee"}</h2>${dots([true, at > 0, at > 2])}</div></section></div>
       ${S.visitMessage ? `<div class="said" style="background:var(--bg);margin-top:12px"><b>From the committee</b>${esc(S.visitMessage)}</div>` : ""}`;
   }
   function homeStaff() {
@@ -249,7 +249,7 @@
   function ticket(name, a, t = 1) {
     const p = PORTS[a.state] || { code: "AUS" };
     return `<div class="ticket" style="--t:${t}"><div class="ports"><b>${p.code}</b><i>${icon("plane")}</i><b>CVG</b></div>
-      <dl><div class="all"><dt>Umpire</dt><dd>${esc(name)}</dd></div><div><dt>${a.disciplines.length > 1 ? "Roles" : "Role"}</dt><dd>${esc(a.disciplines.map(cap).join(", "))}</dd></div><div><dt>Experience</dt><dd>${esc(a.years)}</dd></div>${a.state && !PORTS[a.state] ? `<div class="all"><dt>Flying from</dt><dd>${esc(a.state)}</dd></div>` : ""}${a.league ? `<div class="all"><dt>${a.state && !PORTS[a.state] ? "League" : "From"}</dt><dd>${esc(a.league)}</dd></div>` : ""}</dl>
+      <dl><div><dt>Umpire</dt><dd>${esc(name)}</dd></div><div><dt>${a.disciplines.length > 1 ? "Roles" : "Role"}</dt><dd>${esc(a.disciplines.map(cap).join(", "))}</dd></div></dl>
       <div class="stub"><span>${NATS.dates}</span><span>${NATS.place.split(", ")[1]}, USA</span></div></div>`;
   }
   const ELSE = "Somewhere else";
