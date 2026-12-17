@@ -81,7 +81,7 @@ window.Hub = (function () {
     // ---- committee (row-level security only lets coaches and admins do these) ----
     get userId() { return session && session.user_id; },
     allApplications() { return call("/rest/v1/applications?select=*&status=neq.draft&order=submitted_at.asc", {}, true); },
-    profilesByIds(ids) { return ids.length ? call("/rest/v1/profiles?select=id,full_name,email,city,state,country,home_club,disciplines,role&id=in.(" + ids.join(",") + ")", {}, true) : Promise.resolve([]); },
+    profilesByIds(ids) { return ids.length ? call("/rest/v1/profiles?select=id,full_name,email,city,state,country,home_club,disciplines,role,avatar_path&id=in.(" + ids.join(",") + ")", {}, true) : Promise.resolve([]); },
     notesFor(ids) { return ids.length ? call("/rest/v1/staff_notes?select=*&order=created_at.asc&user_id=in.(" + ids.join(",") + ")", {}, true) : Promise.resolve([]); },
     patchApplication(id, fields) { return call("/rest/v1/applications?id=eq." + id, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(fields) }, true).then((r) => { if (!r.length) throw new Error("Nothing was changed"); return r[0]; }); },
     setDates(arrive, leave) { return call("/rest/v1/applications?user_id=eq." + session.user_id, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ arrive_on: arrive, leave_on: leave }) }, true).then((r) => { if (!r.length) throw new Error("Nothing was changed"); return r[0]; }); },
@@ -115,6 +115,16 @@ window.Hub = (function () {
       const rows = await call("/rest/v1/profiles?select=*&id=eq." + session.user_id, {}, true);
       return rows[0] || null;
     },
+    // Profile photos live in the public "avatars" bucket under the person's own id; nobody else can write there.
+    photoUrl(path) { return path ? URL + "/storage/v1/object/public/avatars/" + path : ""; },
+    async uploadPhoto(blob) {
+      await fresh();
+      const path = session.user_id + "/" + Date.now() + (blob.type === "image/webp" ? ".webp" : blob.type === "image/png" ? ".png" : ".jpg");
+      const res = await fetch(URL + "/storage/v1/object/avatars/" + path, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + session.access_token, "Content-Type": blob.type, "Cache-Control": "31536000" }, body: blob });
+      if (!res.ok) throw new Error("Upload failed");
+      return path;
+    },
+    removePhoto(path) { return call("/storage/v1/object/avatars", { method: "DELETE", body: JSON.stringify({ prefixes: [path] }) }, true).catch(() => {}); },
     async saveProfile(fields) {
       const rows = await call("/rest/v1/profiles?id=eq." + session.user_id, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(fields) }, true);
       return rows[0];

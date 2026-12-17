@@ -48,7 +48,7 @@
   }
   function useProfile(row) {
     me = row; const name = row.full_name || row.email.split("@")[0];
-    S.profile = { full_name: name, preferred_name: row.preferred_name || name.split(" ")[0], email: row.email, phone: row.phone || "", city: row.city || "", state: row.state || "", home_club: row.home_club || "", disciplines: row.disciplines || [], bio: row.bio || "" };
+    S.profile = { full_name: name, preferred_name: row.preferred_name || name.split(" ")[0], email: row.email, phone: row.phone || "", city: row.city || "", state: row.state || "", home_club: row.home_club || "", disciplines: row.disciplines || [], bio: row.bio || "", avatar_path: row.avatar_path || "", photo: Hub.photoUrl(row.avatar_path) };
   }
   const parts = () => location.hash.replace(/^#\/?/, "").split("/"), route = () => parts()[0] || "home";
   const ui = { games: "upcoming", train: "all", apps: "waiting", stage: "", disc: "", find: "", docs: "waiting", mem: "all", q: "" };
@@ -62,7 +62,7 @@
   // Dots that grow towards the corner of the orange card: the same dots the globe is drawn with.
   const grain = (() => { let c = ""; for (let y = 0; y < 18; y++) for (let x = 0; x < 18; x++) { const k = 1 - Math.hypot(17 - x, 17 - y) / 17; if (k > 0.06) c += `<circle cx="${x * 18 + 9}" cy="${y * 18 + 9}" r="${(k * 7.4).toFixed(1)}"/>`; } return `<svg class="grain" viewBox="0 0 324 324" aria-hidden="true">${c}</svg>`; })();
   const line = (f, label) => `<div class="line" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(f * 100)}" aria-label="${esc(label)}"><i style="transform:scaleX(${f})"></i></div>`;
-  const face = (n, cls = "soft") => `<span class="face ${cls}" aria-hidden="true">${esc(initials(n))}</span>`;
+  const face = (n, cls = "soft", photo = "") => photo ? `<span class="face ${cls} pic" aria-hidden="true"><img src="${esc(photo)}" alt="" /></span>` : `<span class="face ${cls}" aria-hidden="true">${esc(initials(n))}</span>`;
   const dateBlock = (d) => `<span class="date"><b>${d.getDate()}</b><span>${fmt(d, { month: "short" })}</span></span>`;
   const checks = (list, key) => `<div class="checks">${list.map((o) => `<button class="check" role="checkbox" aria-checked="${o.done}" data-check="${key}:${(key === "visit" ? S.visitSteps : S.onboarding).indexOf(o)}"><span class="box">${icon("check")}</span><span><b>${esc(o.title)}</b>${o.body && !o.done ? `<span class="sub">${esc(o.body)}</span>` : ""}</span></button>`).join("")}</div>`;
   const game = (a) => (a.home ? `${a.home} v ${a.away}` : a.title);
@@ -216,9 +216,32 @@
   const writeSheet = () => sheet(`<h2>New post</h2><div class="form"><label class="field"><span>Title</span><input id="an-t" /></label><label class="field"><span>Message</span><textarea id="an-b" rows="5"></textarea></label><label class="field"><span>Send to</span><select id="an-a">${Object.keys(AUDIENCE).map((k) => `<option value="${k}">${AUDIENCE[k]}</option>`).join("")}</select></label></div><p class="err" id="an-e" role="alert" hidden style="margin-top:16px">Add a title and a message first</p><div class="acts"><button class="btn" data-post="draft">Save draft</button><button class="btn main" data-post="send">Send</button></div>`);
 
   // ---------- profile ----------
+  // A photo is cropped to a square and shrunk on the device before it goes anywhere.
+  let photoBusy = false;
+  async function squarePhoto(file) {
+    const img = await createImageBitmap(file), s = Math.min(img.width, img.height), c = document.createElement("canvas"); c.width = c.height = 512;
+    c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 512, 512);
+    const blob = await new Promise((r) => c.toBlob(r, "image/webp", 0.86));
+    return blob && blob.type === "image/webp" ? blob : new Promise((r) => c.toBlob(r, "image/jpeg", 0.86));
+  }
+  async function setPhoto(file) {
+    const P = S.profile, was = { photo: P.photo, avatar_path: P.avatar_path };
+    if (file && !file.type.startsWith("image/")) return toast("That file isn't a photo");
+    let blob = null;
+    if (file) { try { blob = await squarePhoto(file); } catch (e) { return toast("Couldn't open that photo. Try a JPG or PNG."); } }
+    P.photo = blob ? window.URL.createObjectURL(blob) : ""; photoBusy = mode === "live"; render();
+    if (mode !== "live") return toast(blob ? "Photo added" : "Photo removed");
+    try {
+      const path = blob ? await Hub.uploadPhoto(blob) : null;
+      await Hub.saveProfile({ avatar_path: path });
+      if (was.avatar_path) Hub.removePhoto(was.avatar_path);
+      P.avatar_path = path || ""; toast(blob ? "Photo saved" : "Photo removed");
+    } catch (e) { Object.assign(P, was); toast("Couldn't save your photo. Try again."); }
+    photoBusy = false; render();
+  }
   function viewProfile() {
     const P = S.profile, f = (id, label, type = "text", x = "") => `<label class="field"><span>${label}</span><input type="${type}" id="pf-${id}" value="${esc(P[id])}" ${x} /></label>`, t = store.get("usafl.theme");
-    return `<div class="me-top">${face(P.full_name, "")}<div><h1>${esc(P.full_name)}</h1><p>${esc(roleTitle())}</p></div></div>
+    return `<div class="me-top"><label class="me-photo" title="${P.photo ? "Change photo" : "Add a photo"}">${face(P.full_name, "", P.photo)}<span class="pen">${icon("pencil", "sm")}</span><input type="file" accept="image/*" id="pf-photo" class="sr" aria-label="${P.photo ? "Change your photo" : "Add a photo"}" ${photoBusy ? "disabled" : ""} /></label><div><h1>${esc(P.full_name)}</h1><p>${esc(roleTitle())}</p><div class="photo-acts"><label class="btn slim" for="pf-photo">${photoBusy ? "Saving photo" : P.photo ? "Change photo" : "Add a photo"}</label>${P.photo && !photoBusy ? `<button class="btn slim text" data-nophoto>Remove</button>` : ""}</div></div></div>
       <div class="me-grid"><section class="card"><div class="form">${f("full_name", "Full name", "text", 'autocomplete="name"')}${f("preferred_name", "Preferred name")}<label class="field"><span>Email</span><input type="email" value="${esc(P.email)}" readonly /></label>${f("phone", "Phone", "tel", 'autocomplete="tel"')}${f("city", "City")}${f("state", "State")}<div class="all">${f("home_club", role === "visitor" ? "League" : "Home club")}</div>
         <fieldset class="all"><legend>I umpire</legend><div class="pills">${["field", "boundary", "goal"].map((d) => `<label><input type="checkbox" data-disc="${d}" ${P.disciplines.includes(d) ? "checked" : ""} /><span>${cap(d)}</span></label>`).join("")}</div></fieldset>
         <div class="all"><button class="btn main" data-save>Save</button></div></div></section>
@@ -442,7 +465,7 @@
     (await Hub.profilesByIds([...new Set(apps.flatMap((a) => [a.user_id, a.reviewed_by]).concat(notes.map((n) => n.author_id)).filter(Boolean))])).forEach((p) => { people[p.id] = p; });
     S.applications = apps.map((a) => {
       const p = people[a.user_id] || {}, an = a.answers || {}, disc = (an.disciplines && an.disciplines.length ? an.disciplines : p.disciplines || []).filter((d) => d !== "coach");
-      return { id: a.id, user_id: a.user_id, live: true, role: p.role, track: an.track || "", arrive: a.arrive_on, leave: a.leave_on, stage: a.travel_stage, stage_days: a.travel_stage_at ? daysSince(a.travel_stage_at) : null, name: p.full_name || p.email || "No name yet", email: p.email || "", where: [p.city, p.state, p.country && p.country !== "USA" ? p.country : ""].filter(Boolean).join(", ") || "Location not given",
+      return { id: a.id, user_id: a.user_id, live: true, role: p.role, photo: Hub.photoUrl(p.avatar_path), track: an.track || "", arrive: a.arrive_on, leave: a.leave_on, stage: a.travel_stage, stage_days: a.travel_stage_at ? daysSince(a.travel_stage_at) : null, name: p.full_name || p.email || "No name yet", email: p.email || "", where: [p.city, p.state, p.country && p.country !== "USA" ? p.country : ""].filter(Boolean).join(", ") || "Location not given",
         wants: disc[0] || "", wantsAll: disc.map(cap).join(", ") || "Not given", days: daysSince(a.submitted_at || a.created_at), status: a.status, club: p.home_club || "Not given", answers: answerPairs(an), decided_days: a.reviewed_at ? daysSince(a.reviewed_at) : 0, decided_by: (people[a.reviewed_by] || {}).full_name || "the committee", decision_message: a.decision_message || "",
         notes: notes.filter((n) => n.user_id === a.user_id).map((n) => ({ author: (people[n.author_id] || {}).full_name || "Committee", days: daysSince(n.created_at), body: n.body })) };
     });
@@ -458,7 +481,7 @@
     : `<span class="reach"><a class="icon-btn" href="mailto:${esc(a.email)}?subject=${encodeURIComponent("USAFL Nationals 2027")}" aria-label="Email ${esc(a.name)}">${icon("mail", "sm")}</a><button class="icon-btn" data-copy="${esc(a.email)}" aria-label="Copy ${esc(a.name)}'s email">${icon("copy", "sm")}</button></span>`) : "";
   function natRows() {
     const cur = currentApp(), list = natList().filter(natFind);
-    return list.map((a) => `<div class="eoi"><a href="#/applications/${a.id}" ${cur && a.id === cur.id ? 'aria-current="true"' : ""}>${face(a.name)}<span class="grow"><b>${esc(a.name)}</b><span class="sub">${esc(a.wantsAll || cap(a.wants) || "Not given")} · ${stageName(a)}</span></span></a>${reach(a)}</div>`).join("")
+    return list.map((a) => `<div class="eoi"><a href="#/applications/${a.id}" ${cur && a.id === cur.id ? 'aria-current="true"' : ""}>${face(a.name, "soft", a.photo)}<span class="grow"><b>${esc(a.name)}</b><span class="sub">${esc(a.wantsAll || cap(a.wants) || "Not given")} · ${stageName(a)}</span></span></a>${reach(a)}</div>`).join("")
       || `<p class="empty">${natAll().length ? "Nobody matches that" : "No EOIs yet"}</p>`;
   }
   const currentApp = () => S.applications.find((a) => a.id === parts()[1]) || natList()[0];
@@ -467,7 +490,7 @@
     return title("Nationals 2027", `<span class="tag num">${plural(n, "EOI")}</span>`) + (appsError ? `<p class="said" role="status" style="margin:0 0 24px">${esc(appsError)}</p>` : "") + stageBoard(natList()) +
       `<div class="finder"><label class="search">${icon("search")}<span class="sr">Search EOIs</span><input type="search" id="eoi-q" placeholder="Search by name or email" value="${esc(ui.find)}" /></label>${seg("disc", [["", "All"], ["field", "Field"], ["boundary", "Boundary"], ["goal", "Goal"]])}</div>
       <div class="inbox ${id ? "picked" : ""}"><div class="rows list" id="eoi-rows">${natRows()}</div>
-      ${cur ? `<article class="sheet-like"><a class="btn slim back" href="#/applications" style="margin-bottom:20px">${icon("chevron-left", "sm")} All</a><div class="person">${face(cur.name, "")}<div><h2>${esc(cur.name)}</h2><p>${esc(cur.where)}${cur.email ? `<br />${esc(cur.email)}` : ""}</p></div></div>${reach(cur, true)}
+      ${cur ? `<article class="sheet-like"><a class="btn slim back" href="#/applications" style="margin-bottom:20px">${icon("chevron-left", "sm")} All</a><div class="person">${face(cur.name, "", cur.photo)}<div><h2>${esc(cur.name)}</h2><p>${esc(cur.where)}${cur.email ? `<br />${esc(cur.email)}` : ""}</p></div></div>${reach(cur, true)}
         <dl class="qa" style="margin-top:24px"><div><dt>Coming to Nationals</dt><dd>${stageName(cur)}${cur.stage != null && cur.stage_days != null ? `<br /><span style="color:var(--ink-2);font-weight:400">Updated ${ago(cur.stage_days).toLowerCase()}</span>` : ""}</dd></div><div><dt>In Cincinnati</dt><dd>${cur.arrive && cur.leave ? `${dayName(cur.arrive)} to ${dayName(cur.leave)}, ${plural(nightsIn(cur.arrive, cur.leave), "night")}` : "No dates yet"}</dd></div><div><dt>Wants to umpire</dt><dd>${esc(cur.wantsAll || cap(cur.wants))}</dd></div>${cur.answers.filter((q) => q[0] !== "Umpires").map((q) => `<div><dt>${esc(q[0])}</dt><dd>${esc(q[1])}</dd></div>`).join("")}<div><dt>EOI sent</dt><dd>${ago(cur.days)}</dd></div></dl>
         <h3>Committee notes</h3>${cur.notes.map((n) => `<div class="note-item"><b>${esc(n.author)}</b><span>${ago(n.days)}</span><p>${esc(n.body)}</p></div>`).join("")}<div class="stack" style="margin-top:12px"><label class="field"><span class="sr">Add a note</span><textarea id="note" rows="2" placeholder="Add a note"></textarea></label><div><button class="btn slim" data-note>Save note</button></div></div></article>` : ""}</div>`;
   }
@@ -659,7 +682,7 @@
     const links = NAV[role].map((n) => `<a href="#/${n[0]}" ${n[0] === cur ? 'aria-current="page"' : ""}>${icon(n[2])}<span>${n[1]}</span>${badge[n[0]] ? `<span class="count">${badge[n[0]]}</span>` : ""}</a>`).join("");
     const live = mode === "live", swap = !live || LIVE_ROLE[me.role] === "staff";
     const bar = `<div class="sample">${live ? `<span>Your profile${appsLive ? " and EOIs are" : " is"} live, the rest is sample data</span>` : `<span>Sample data</span>`}${swap ? `<label>Viewing as <select data-role aria-label="Viewing as">${Object.keys(ROLES).map((k) => `<option value="${k}" ${k === role ? "selected" : ""}>${ROLES[k]}</option>`).join("")}</select></label>` : ""}${live ? "" : "<button data-signin>Sign in</button>"}</div>`;
-    $("#top").innerHTML = `${bar}<div class="bar"><a class="mark" href="#/home"><img src="icons/icon-192.png" alt="" /><span>USAFL Umpires Hub</span></a><nav class="links" aria-label="Main">${links}</nav><div class="tools"><a class="icon-btn" href="#/news" aria-label="News${unread() ? ", new post" : ""}" ${r === "news" ? 'aria-current="page"' : ""}>${icon("bell")}${unread() ? '<i class="dot"></i>' : ""}</a><a class="face" href="#/profile" aria-label="Profile">${esc(initials(S.profile.full_name))}</a></div></div>`;
+    $("#top").innerHTML = `${bar}<div class="bar"><a class="mark" href="#/home"><img src="icons/icon-192.png" alt="" /><span>USAFL Umpires Hub</span></a><nav class="links" aria-label="Main">${links}</nav><div class="tools"><a class="icon-btn" href="#/news" aria-label="News${unread() ? ", new post" : ""}" ${r === "news" ? 'aria-current="page"' : ""}>${icon("bell")}${unread() ? '<i class="dot"></i>' : ""}</a><a class="face ${S.profile.photo ? "pic" : ""}" href="#/profile" aria-label="Profile">${S.profile.photo ? `<img src="${esc(S.profile.photo)}" alt="" />` : esc(initials(S.profile.full_name))}</a></div></div>`;
     $("#tabs").innerHTML = links;
   }
   let shown = "";
@@ -745,6 +768,7 @@
     }
     if ((b = on("[data-withdraw]"))) { const was = S.application.status; S.application.status = b.dataset.withdraw; render(); toast(b.dataset.withdraw === "withdrawn" ? "EOI withdrawn" : "EOI sent", () => { S.application.status = was; render(); }); return; }
     if ((b = on("[data-save]"))) return saveProfile(b);
+    if (on("[data-nophoto]")) return setPhoto(null);
     // committee
     if (on("[data-write]")) return writeSheet();
     if ((b = on("[data-post]"))) {
@@ -771,6 +795,7 @@
       .then((row) => { useProfile(row); render(); toast("Saved"); }, () => { btn.disabled = false; toast("Couldn't save your profile. Try again."); });
   }
   document.addEventListener("change", (e) => {
+    if (e.target.id === "pf-photo" && e.target.files[0]) { setPhoto(e.target.files[0]); e.target.value = ""; return; }
     const t = e.target;
     if (t.matches("[data-role]")) { role = t.value; if (mode !== "live") store.set("usafl.hub.previewRole", role); memSel.clear(); docSel.clear(); go("#/home"); scrollTo(0, 0); return; }
     if (t.matches("[data-doc], [data-mem]")) { const s = t.dataset.doc ? docSel : memSel, id = t.dataset.doc || t.dataset.mem; t.checked ? s.add(id) : s.delete(id); syncBulk(); return; }
