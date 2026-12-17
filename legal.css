@@ -1,0 +1,13 @@
+/* Privacy and terms pages. Stands alone, so these pages never depend on the hub's own styles. */
+@font-face { font-family: "Instrument Sans"; src: url("fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+:root { --page: #eae9e4; --ink: #171814; --ink-2: #55564f; --line: #d3d2cb; --link: #a8360a; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root { --page: #0e0e0d; --ink: #efefe9; --ink-2: #a9a99f; --line: #343431; --link: #ff8a5a; color-scheme: dark; } }
+* { box-sizing: border-box; margin: 0; }
+body { font: 400 17px/1.6 "Instrument Sans", -apple-system, BlinkMacSystemFont, sans-serif; color: var(--ink); background: var(--page); -webkit-font-smoothing: antialiased; }
+main, header, footer { width: min(680px, 100% - 40px); margin: 0 auto; }
+header { padding: 32px 0 56px; } header a { display: inline-flex; align-items: center; gap: 12px; color: inherit; font-weight: 600; text-decoration: none; } header img { width: 44px; height: 44px; border-radius: 12px; }
+h1 { font-size: clamp(34px, 6vw, 48px); font-weight: 500; line-height: 1.08; letter-spacing: -0.03em; } h1 + p { margin: 12px 0 0; color: var(--ink-2); }
+h2 { font-size: 22px; font-weight: 600; line-height: 1.25; letter-spacing: -0.015em; margin: 44px 0 10px; }
+p + p, ul + p, p + ul { margin-top: 12px; } ul { padding-left: 20px; } li + li { margin-top: 6px; } li::marker { color: var(--ink-2); }
+a { color: var(--link); text-underline-offset: 3px; overflow-wrap: anywhere; }
+footer { display: flex; gap: 24px; margin-top: 64px; padding: 20px 0 48px; border-top: 1px solid var(--line); } footer a { color: var(--ink-2); padding: 8px 0; text-decoration: none; } footer a:hover { color: var(--ink); }

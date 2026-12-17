@@ -464,7 +464,7 @@
     };
     return `<div class="gate ${shown.startsWith("gate") ? "" : "in"}"><div class="crest"><canvas aria-hidden="true"></canvas><img src="img/logo.webp" width="765" height="645" alt="USAFL Umpires Association" /></div>
       <div class="side"><section class="mid">${V[g.view]()}</section>
-      <nav class="foot" aria-label="More"><button data-preview>Look around with sample data</button><a href="${NATIVE ? "https://usaflumpires.com/nationals/" : "nationals/"}">Nationals 2026</a></nav></div></div>`;
+      <nav class="foot" aria-label="More"><button data-preview>See sample data</button><a href="${NATIVE ? BACK : ""}nationals/">Nationals 2026</a><a href="${NATIVE ? BACK : ""}privacy.html">Privacy</a><a href="${NATIVE ? BACK : ""}terms.html">Terms</a></nav></div></div>`;
   }
   // The dot pattern from the orange cards, rolling slowly and swelling under the pointer.
   function rollDots(box) {
