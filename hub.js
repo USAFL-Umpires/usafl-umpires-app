@@ -300,11 +300,14 @@
   // Hours Ohio is behind home during Nationals, from the real time zones.
   const hoursBehind = (st) => { const at = new Date(Date.UTC(2027, 9, 16, 16)), h = (z) => { const p = {}; new Intl.DateTimeFormat("en-US", { timeZone: z, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(at).forEach((x) => { p[x.type] = +x.value; }); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute); }; return (h(ZONE[st]) - h("America/New_York")) / 36e5; };
   const readiness = () => S.visitSteps.filter((s) => s.done).length / S.visitSteps.length;
+  const BARS = [2, 1, 1, 3, 1, 2, 1, 1, 2, 3, 1, 1, 2, 1, 3, 1, 1, 2, 1, 1, 3, 2, 1, 1, 2, 1, 1, 3]; // line, gap, line, gap
+  const barcode = (() => { let x = 0, d = ""; BARS.forEach((w, i) => { if (i % 2 === 0) d += `M${x} 0h${w}v20h-${w}z`; x += w; }); return `<svg class="bars" viewBox="0 0 ${x} 20" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>`; })();
   function ticket(name, a, t = 1) {
-    const p = PORTS[a.state] || { code: "AUS" };
-    return `<div class="ticket" style="--t:${t}"><div class="ports"><b>${p.code}</b><i>${icon("plane")}</i><b>CVG</b></div>
+    const p = PORTS[a.state] || { code: "AUS", name: a.state && a.state !== "OTHER" ? a.state : "Australia" };
+    const port = (flag, city, code) => `<div><span class="from"><img src="img/flag-${flag}.svg" width="30" height="20" alt="" /><span>${esc(city)}</span></span><b>${code}</b></div>`;
+    return `<div class="ticket" style="--t:${t}"><div class="ports">${port("au", p.name, p.code)}<i>${icon("plane")}</i>${port("us", "Cincinnati", "CVG")}</div>
       <dl><div><dt>Umpire</dt><dd>${esc(name)}</dd></div><div><dt>${a.disciplines.length > 1 ? "Roles" : "Role"}</dt><dd>${esc(a.disciplines.map(cap).join(", "))}</dd></div></dl>
-      <div class="stub"><span>${NATS.dates}</span><span>${NATS.place.split(", ")[1]}, USA</span></div></div>`;
+      <div class="stub"><span>${NATS.dates}</span>${barcode}</div></div>`;
   }
   const ELSE = "Somewhere else";
   const FLY = ["name", "home", "what", "years", "level", "been", "heard", "account"];
@@ -408,7 +411,7 @@
   }
   function viewTrip() {
     const a = S.visit, p = PORTS[a.state], h = p ? hoursBehind(a.state) : 0;
-    return title("Nationals 2027") + `<div class="place"><canvas id="trip-globe" data-r="0.45" data-cy="0.52" aria-hidden="true"></canvas>${p ? `<div class="odo"><b>${Math.round(tripGlobeKm(p)).toLocaleString("en-US")} km</b><span>from ${p.name}</span></div>` : ""}</div>
+    return title("Nationals 2027") + `<div class="place"><canvas id="trip-globe" data-r="0.45" data-cy="0.52" aria-hidden="true"></canvas>${p ? `<div class="odo"><b>${Math.round(tripGlobeKm(p)).toLocaleString("en-US")} km</b><span>from ${p.name}</span></div>` : ""}<div class="looks"><button class="chip" data-look="from">${esc(p ? p.name : "Australia")}</button><button class="chip" data-look="to">Cincinnati</button></div></div>
       <div class="duo" style="margin-top:12px"><section class="card"><dl class="facts" style="margin:0"><div><dt>Dates</dt><dd>${NATS.dates}</dd></div><div><dt>Where</dt><dd>${NATS.venue}<br />${NATS.place}</dd></div><div><dt>Fly into</dt><dd>Cincinnati (CVG)</dd></div>${p ? `<div><dt>Time difference</dt><dd>${h} hours behind ${p.name}</dd></div>` : ""}</dl></section><section class="card"><dl class="facts" style="margin:0">${[["Flying from", p ? "" : a.state], ["Umpires", a.disciplines.map(cap).join(", ")], ["League", a.league], ["Experience", a.years], ["Highest level", a.level], ["USAFL Nationals", a.been]].filter((r) => r[1]).map((r) => `<div><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join("")}</dl></section></div>
       <div class="duo" style="margin-top:12px"><section class="card">${art("calendar", "sm")}<h2 class="sect">The weekend</h2>${plan(WEEKEND)}</section><section class="card">${art("suitcase", "sm")}<h2 class="sect">Getting there</h2>${plan(COSTS)}</section><section class="card">${art("footy", "sm")}<h2 class="sect">Football</h2>${plan(GAMES)}</section><section class="card">${art("chat", "sm")}<h2 class="sect">Questions</h2>${plan(ASK)}</section></div>`;
   }
@@ -685,7 +688,7 @@
     if (key !== shown && !focus) { view.classList.remove("in"); void view.offsetWidth; view.classList.add("in"); } else view.classList.remove("in");
     shown = key; syncBulk();
     document.title = (r === "home" ? "" : (NAV[role].find((n) => n[0] === r) || [0, cap(r)])[1] + " · ") + "USAFL Umpires Hub";
-    const tg = $("#trip-globe"); if (tg) { const from = (PORTS[S.visit.state] || { at: INLAND }).at, g = window.HubGlobe(tg); tg._g = g; g.go({ from, t: 0.5, at: [-155, 6], zoom: 1, route: true }, true); g.go({ from, t: 1, at: [-155, 6], zoom: 1, route: true, ms: 2200 }); }
+    const tg = $("#trip-globe"); if (tg) { const from = (PORTS[S.visit.state] || { at: INLAND }).at, g = window.HubGlobe(tg); tg._g = g; g.go({ from, t: 0.5, at: [-155, 6], zoom: 1, route: true }, true); g.go({ from, t: 1, at: [-155, 6], zoom: 1, route: true, ms: 2200 }); g.spinnable(); }
   }
   const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
   function applyTheme() { const t = store.get("usafl.theme"), d = t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches); document.documentElement.dataset.theme = d ? "dark" : "light"; $("#theme-color").content = d ? "#0e0e0d" : "#eae9e4"; if (NATIVE) window.Capacitor.Plugins.StatusBar.setStyle({ style: d ? "DARK" : "LIGHT" }).catch(() => {}); [globe, ($("#trip-globe") || {})._g].forEach((g) => { if (g) g.repaint(); }); }
@@ -713,6 +716,7 @@
     if (on("[data-weekend]")) return weekendSheet();
     if (on("[data-coming]")) return stageSheet();
     if (on("[data-dates]")) return datesSheet();
+    if ((b = on("[data-look]"))) { const g = ($("#trip-globe") || {})._g; if (g) g.look(b.dataset.look === "to" ? [-84.67, 39.05] : (PORTS[S.visit.state] || { at: INLAND }).at); return; }
     if ((b = on("[data-day]"))) return pickDay(b.dataset.day);
     if ((b = on("[data-month]"))) { picking.at += +b.dataset.month; return drawCal(`[data-month="${b.dataset.month}"]`); }
     if (on("[data-savedates]")) return saveDates();

@@ -104,6 +104,32 @@ window.HubGlobe = function (canvas) {
     },
     hit(x, y) { const c = cities.filter((k) => k.x !== undefined).map((k) => [Math.hypot(k.x - x, k.y - y), k]).sort((a, b) => a[0] - b[0])[0]; return c && c[0] < 34 ? c[1].id : ""; },
     repaint() { readColors(); size(); draw(); },
+    // Lets people spin it. On touch only sideways drags turn it, so the page still scrolls.
+    spinnable() {
+      let last = null, v = [0, 0], glide = 0, moved = 0;
+      const turn = (dx, dy) => { const k = 160 / (R * now.zoom); now.lon = now.lon - dx * k; now.lat = Math.max(-70, Math.min(70, now.lat + dy * k)); draw(); };
+      canvas.style.cursor = "grab";
+      canvas.addEventListener("pointerdown", (e) => {
+        if (e.button) return; cancelAnimationFrame(raf); cancelAnimationFrame(glide); raf = 0; now.t = to.t;
+        last = { x: e.clientX, y: e.clientY, at: e.timeStamp, touch: e.pointerType === "touch" }; v = [0, 0]; moved = 0;
+        if (!last.touch) { e.preventDefault(); canvas.setPointerCapture(e.pointerId); canvas.style.cursor = "grabbing"; }
+      });
+      canvas.addEventListener("pointermove", (e) => {
+        if (!last) return; const dx = e.clientX - last.x, dy = last.touch ? 0 : e.clientY - last.y, dt = Math.max(1, e.timeStamp - last.at);
+        moved += Math.abs(dx) + Math.abs(dy); v = [dx / dt, dy / dt]; last = Object.assign(last, { x: e.clientX, y: e.clientY, at: e.timeStamp }); turn(dx, dy);
+      });
+      const up = () => {
+        if (!last) return; last = null; canvas.style.cursor = "grab";
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        let t = performance.now(); const step = (ts) => { const dt = ts - t; t = ts; v = v.map((x) => x * Math.pow(0.94, dt / 16)); turn(v[0] * dt, v[1] * dt); if (Math.hypot(v[0], v[1]) > 0.01 && canvas.isConnected) glide = requestAnimationFrame(step); };
+        glide = requestAnimationFrame(step);
+      };
+      ["pointerup", "pointercancel", "lostpointercapture"].forEach((n) => canvas.addEventListener(n, up));
+      canvas.style.touchAction = "pan-y";
+      // A drag inside a link shouldn't also open it.
+      canvas.addEventListener("click", (e) => { if (moved > 6) { e.preventDefault(); e.stopPropagation(); } }, true);
+    },
+    look(at) { api.go({ from, t: 1, at, zoom: 1, route: true, ms: 1100 }); },
     km(a) { const p = vec(a[0], a[1]), q = vec(CVG[0], CVG[1]); return Math.acos(p[0] * q[0] + p[1] * q[1] + p[2] * q[2]) * 6371; },
   };
   return api;
