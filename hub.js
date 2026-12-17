@@ -400,14 +400,14 @@
   let stepsOpen = null; // which steps are unfolded; the first unfinished one starts open so it's clear they unfold
   const stepLink = (u) => u.replace("%PORT%", (PORTS[S.visit.state] || PORTS.VIC).code);
   function viewChecklist() {
-    const all = S.visitSteps, G = [...new Set(all.map((s) => s.group))];
+    const all = S.visitSteps;
     if (!stepsOpen) { const first = all.find((s) => !s.done && s.how); stepsOpen = new Set(first ? [first.title] : []); }
     const step = (s) => { const i = all.indexOf(s), open = stepsOpen.has(s.title);
       const tick = `<button class="check" role="checkbox" aria-checked="${s.done}" aria-label="${esc(s.title)}" data-check="visit:${i}"><span class="box">${icon("check")}</span></button>`;
       if (!s.how) return `<li class="task ${s.done ? "done" : ""}"><div class="row">${tick}<span class="name"><b>${esc(s.title)}</b></span></div></li>`;
       return `<li class="task ${s.done ? "done" : ""} ${open ? "open" : ""}"><div class="row">${tick}<button class="name" data-step="${i}" aria-expanded="${open}" aria-controls="step-${i}"><span class="grow"><b>${esc(s.title)}</b><span class="sub">${esc(s.body)}</span></span><span class="how"><span>${open ? "Close" : "How to"}</span>${icon("chevron-down", "sm")}</span></button></div>
         <div class="fold" id="step-${i}" ${open ? "" : "inert"}><div><div class="inside">${s.rows ? plan(s.rows) : ""}${s.dates && S.visitDates ? plan([["Arrive", dayName(S.visitDates.arrive)], ["Leave", dayName(S.visitDates.leave)]]) : ""}<ul>${s.how.map((h) => `<li>${esc(h)}</li>`).join("")}</ul><div class="acts">${s.dates ? `<button class="btn main" data-dates>${S.visitDates ? "Change your dates" : "Choose your dates"}</button>` : ""}${s.links.map((l, n) => { const web = l[1].startsWith("http"); return `<a class="btn ${n ? "" : "main"}" href="${esc(stepLink(l[1]))}" ${web ? 'target="_blank" rel="noopener"' : ""}>${l[0]}${web ? icon("arrow-right", "sm") : ""}</a>`; }).join("")}</div></div></div></div></li>`; };
-    return title("Checklist", `<span class="tag num">${all.filter((s) => s.done).length} of ${all.length}</span>`) + G.map((g, i) => `<h2 class="sect" ${i ? "" : 'style="margin-top:0"'}>${g}</h2><ul class="rows todo">${all.filter((s) => s.group === g).map(step).join("")}</ul>`).join("");
+    return title("Checklist", `<span class="tag num">${all.filter((s) => s.done).length} of ${all.length}</span>`) + `<h2 class="sect" style="margin-top:0">Get ready</h2><ul class="rows todo">${all.map(step).join("")}</ul>`;
   }
   function viewTrip() {
     const a = S.visit, p = PORTS[a.state], h = p ? hoursBehind(a.state) : 0;
