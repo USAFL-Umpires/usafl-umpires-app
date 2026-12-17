@@ -30,9 +30,9 @@
   const ROLES = { umpire: "Umpire", visitor: "Visiting Umpire", applicant: "Prospective Umpire", staff: "Committee" };
   const NAV = {
     umpire: [["home", "Home", "house"], ["games", "Games", "calendar"], ["training", "Training", "graduation-cap"], ["accreditation", "Accreditation", "award"]],
-    visitor: [["home", "Home", "ticket"], ["checklist", "Checklist", "list-checks"], ["training", "Training", "graduation-cap"], ["trip", "Trip", "plane"]],
+    visitor: [["home", "Home", "ticket"], ["checklist", "Checklist", "list-checks"], ["trip", "Trip", "plane"]],
     applicant: [["home", "Home", "house"], ["application", "My EOI", "file-text"], ["training", "Training", "graduation-cap"], ["steps", "First steps", "list-checks"]],
-    staff: [["home", "Home", "house"], ["applications", "EOIs", "inbox"], ["documents", "Documents", "shield-check"], ["members", "Members", "users"]],
+    staff: [["home", "Home", "house"], ["applications", "Nationals 2027", "plane"], ["documents", "Documents", "shield-check"], ["members", "Members", "users"]],
   };
   let role = ROLES[store.get("usafl.hub.previewRole")] ? store.get("usafl.hub.previewRole") : "umpire";
   let mode = "gate", me = null; // gate = signed out, loading, live = signed in, preview = sample data only
@@ -51,7 +51,7 @@
     S.profile = { full_name: name, preferred_name: row.preferred_name || name.split(" ")[0], email: row.email, phone: row.phone || "", city: row.city || "", state: row.state || "", home_club: row.home_club || "", disciplines: row.disciplines || [], bio: row.bio || "" };
   }
   const parts = () => location.hash.replace(/^#\/?/, "").split("/"), route = () => parts()[0] || "home";
-  const ui = { games: "upcoming", train: "all", apps: "waiting", stage: "", docs: "waiting", mem: "all", q: "" };
+  const ui = { games: "upcoming", train: "all", apps: "waiting", stage: "", disc: "", find: "", docs: "waiting", mem: "all", q: "" };
 
   // ---------- small parts ----------
   const title = (t, side = "") => `<div class="title"><h1>${esc(t)}</h1>${side}</div>`;
@@ -123,10 +123,10 @@
       ${S.visitMessage ? `<div class="said" style="background:var(--bg);margin-top:12px"><b>From the committee</b>${esc(S.visitMessage)}</div>` : ""}`;
   }
   function homeStaff() {
-    const q = S.queue, d = S.docsWaiting, n = q.length + d.length, all = TRAINING.filter((m) => m.stats[0]), sum = (k) => all.reduce((t, m) => t + m.stats[k], 0), look = S.members.filter((m) => memIssues(m).length), R = S.roster;
-    const list = q.slice().sort((a, b) => b.days - a.days).slice(0, 3), worst = Math.max(...d.map((x) => x.days), 0);
-    return `<div class="bento"><section class="tile hot match s5 tall">${grain}${top("Committee")}<h1>${n ? "Waiting on you" : "All caught up"}</h1>${n ? `<p class="when">${plural(q.length, "EOI")}, ${plural(d.length, "document")}</p>` : ""}<div class="big"><b>${n}</b></div><div class="acts">${q.length ? `<a class="btn ink" href="#/applications/${list[0].id}">Review ${esc(list[0].name.split(" ")[0])}</a>` : ""}${d.length ? `<a class="btn" href="#/documents">Check documents</a>` : ""}</div></section>
-      <section class="tile s7">${top("Longest waiting", `<a href="#/applications" aria-label="All EOIs">${go45()}</a>`)}<div class="lines push">${list.map((a) => `<a href="#/applications/${a.id}"><span class="who">${face(a.name)}${esc(a.name)}</span><span>${ago(a.days)}</span></a>`).join("") || `<p class="empty">No EOIs waiting</p>`}</div></section>
+    const d = S.docsWaiting, n = d.length, all = TRAINING.filter((m) => m.stats[0]), sum = (k) => all.reduce((t, m) => t + m.stats[k], 0), look = S.members.filter((m) => memIssues(m).length), R = S.roster;
+    const nat = S.applications.filter((a) => a.track), latest = nat.slice().sort((a, b) => a.days - b.days).slice(0, 3), worst = Math.max(...d.map((x) => x.days), 0);
+    return `<div class="bento"><section class="tile hot match s5 tall">${grain}${top("Committee")}<h1>${n ? "Waiting on you" : "All caught up"}</h1>${n ? `<p class="when">${plural(n, "document")} to check</p>` : ""}<div class="big"><b>${n}</b></div><div class="acts">${n ? `<a class="btn ink" href="#/documents">Check documents</a>` : ""}</div></section>
+      <section class="tile s7">${top("Nationals 2027", `<a href="#/applications" aria-label="All Nationals 2027 EOIs">${go45()}</a>`)}<div class="lines push">${latest.map((a) => `<a href="#/applications/${a.id}"><span class="who">${face(a.name)}${esc(a.name)}</span><span>${stageName(a)}</span></a>`).join("") || `<p class="empty">No EOIs yet</p>`}</div></section>
       <a class="tile sand s4 half" href="#/training">${top("Training", go45())}${arc(all.map((m) => (m.stats[2] ? "miss" : "on")).sort().reverse(), fig(`${Math.round((sum(1) / sum(0)) * 100)}%`))}<p style="margin-top:16px;text-align:center;font-weight:500">${sum(2)} overdue</p></a>
       <a class="tile s3 half" href="#/documents">${top("Documents", go45())}<div class="push">${beside("papers", `${fig(d.length)}<p style="margin-top:10px">${d.length ? `Oldest ${ago(worst).toLowerCase()}` : "All checked"}</p>`)}</div></a>
       <section class="tile s7">${top("Umpires", `<a href="#/members" aria-label="All members">${go45()}</a>`)}<div class="push">${fig(R.field + R.boundary + R.goal)}<div class="split-bar">${["field", "boundary", "goal"].map((k) => `<a href="#/members" data-ui="mem=${k}" style="--n:${R[k]}"><i></i><span><b>${R[k]}</b>${cap(k)}</span></a>`).join("")}</div></div></section>
@@ -242,6 +242,11 @@
   const plan = (rows) => `<dl class="plan">${rows.map((r) => `<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join("")}</dl>`;
   const mailTo = (a) => `<a href="mailto:${a}">${a}</a>`;
   const COSTS = [["Flights", "You book and pay for your own, including your US connection"], ["Stay", "We will endeavour to get you accommodation for 4 nights in an umpires' hotel"]];
+  const ORGS = [
+    { name: "USAFL Umpires Association", tone: "ua", logo: "img/logo.webp", w: 765, h: 645, links: [["Website", "https://usaflua.org.au"], ["Instagram", "https://www.instagram.com/usaflumps/"], ["Facebook", "https://www.facebook.com/usaflumpires"]] },
+    { name: "USAFL", tone: "afl", logo: "img/usafl.webp", w: 577, h: 314, links: [["Website", "https://aussierulesusa.com"], ["Instagram", "https://www.instagram.com/usafl1997/"], ["Facebook", "https://www.facebook.com/usafl"]] },
+  ];
+  const FOOD = ["Food", "Dinners on Thursday, Saturday and Sunday, and lunch at the ground every tournament day"];
   const WEEKEND = [["Fri 15", "Umpiring activity in teams, with all disciplines together"], ["Sat 16", "Games from 9am to 5pm, then dinner, awards and Grand Final appointments"], ["Sun 17", "Games from 9am, with the Grand Finals in the afternoon"]];
   const GAMES = [["Men", "5 senior divisions"], ["Women", "Up to 2 senior divisions"], ["Juniors", "None"]];
   const ASK = [["Email", `${mailTo("liam.usafl@gmail.com")}<br />or Steve Butler at ${mailTo("doot3875@gmail.com")}`]];
@@ -413,7 +418,8 @@
     const a = S.visit, p = PORTS[a.state], h = p ? hoursBehind(a.state) : 0;
     return title("Nationals 2027") + `<div class="place"><canvas id="trip-globe" data-r="0.45" data-cy="0.52" aria-hidden="true"></canvas>${p ? `<div class="odo"><b>${Math.round(tripGlobeKm(p)).toLocaleString("en-US")} km</b><span>from ${p.name}</span></div>` : ""}<div class="looks"><button class="chip" data-look="from">${esc(p ? p.name : "Australia")}</button><button class="chip" data-look="to">Cincinnati</button></div></div>
       <div class="duo" style="margin-top:12px"><section class="card"><dl class="facts" style="margin:0"><div><dt>Dates</dt><dd>${NATS.dates}</dd></div><div><dt>Where</dt><dd>${NATS.venue}<br />${NATS.place}</dd></div><div><dt>Fly into</dt><dd>Cincinnati (CVG)</dd></div>${p ? `<div><dt>Time difference</dt><dd>${h} hours behind ${p.name}</dd></div>` : ""}</dl></section><section class="card"><dl class="facts" style="margin:0">${[["Flying from", p ? "" : a.state], ["Umpires", a.disciplines.map(cap).join(", ")], ["League", a.league], ["Experience", a.years], ["Highest level", a.level], ["USAFL Nationals", a.been]].filter((r) => r[1]).map((r) => `<div><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join("")}</dl></section></div>
-      <div class="duo" style="margin-top:12px"><section class="card">${art("calendar", "sm")}<h2 class="sect">The weekend</h2>${plan(WEEKEND)}</section><section class="card">${art("suitcase", "sm")}<h2 class="sect">Getting there</h2>${plan(COSTS)}</section><section class="card">${art("footy", "sm")}<h2 class="sect">Football</h2>${plan(GAMES)}</section><section class="card">${art("chat", "sm")}<h2 class="sect">Questions</h2>${plan(ASK)}</section></div>`;
+      <div class="duo" style="margin-top:12px"><section class="card">${art("calendar", "sm")}<h2 class="sect">The weekend</h2>${plan(WEEKEND)}</section><section class="card">${art("suitcase", "sm")}<h2 class="sect">Flights, stay and food</h2>${plan(COSTS.concat([FOOD]))}</section><section class="card">${art("footy", "sm")}<h2 class="sect">Football</h2>${plan(GAMES)}</section><section class="card">${art("chat", "sm")}<h2 class="sect">Questions</h2>${plan(ASK)}</section></div>
+      <div class="duo orgs" style="margin-top:12px">${ORGS.map((g) => `<section class="card org ${g.tone}"><img src="${g.logo}" width="${g.w}" height="${g.h}" alt="" /><h2>${g.name}</h2><div class="acts">${g.links.map((l) => `<a class="btn slim" href="${l[1]}" target="_blank" rel="noopener">${l[0]} ${icon("arrow-right", "sm")}</a>`).join("")}</div></section>`).join("")}</div>`;
   }
   const tripGlobeKm = (p) => { const r = Math.PI / 180, [a, b] = p.at, c = -84.67, d = 39.05; return Math.acos(Math.sin(b * r) * Math.sin(d * r) + Math.cos(b * r) * Math.cos(d * r) * Math.cos((a - c) * r)) * 6371; };
 
@@ -426,8 +432,7 @@
     const all = S.applications.filter((a) => a.track), groups = [3, 2, 1, 0].map((i) => [String(i), STAGES[i][0]]).concat(all.some((a) => a.stage == null) ? [["none", "Hasn't said yet"]] : []), to = list.map((a) => a.email).filter(Boolean);
     return all.length ? `<section class="card stages"><div class="split">${groups.map(([k, label]) => { const n = all.filter((a) => stageKey(a) === k).length; return `<button data-ui="stage=${ui.stage === k ? "" : k}" aria-pressed="${ui.stage === k}" class="st-${k}"><b>${n}</b><span>${label}</span></button>`; }).join("")}</div>${to.length ? `<a class="btn" href="mailto:?bcc=${encodeURIComponent(to.join(","))}&subject=${encodeURIComponent("USAFL Nationals 2027")}">${icon("mail", "sm")} Email ${ui.stage ? (to.length === 1 ? "this umpire" : `these ${to.length}`) : to.length === 1 ? "them" : `all ${to.length}`}</a>` : ""}</section>` : "";
   }
-  const appSets = () => { const all = S.applications; return { waiting: all.filter(waiting).sort((a, b) => b.days - a.days), visiting: all.filter((a) => a.track && (!ui.stage || stageKey(a) === ui.stage)).sort((a, b) => (b.stage == null ? -1 : b.stage) - (a.stage == null ? -1 : a.stage)), decided: all.filter((a) => !waiting(a)) }; };
-  let appsLive = false, appsError = "", deciding = null, decideError = "";
+  let appsLive = false, appsError = "";
   function answerPairs(a) {
     if (a.track === "nationals-2027") return [["From", a.state && PORTS[a.state] ? PORTS[a.state].state : a.state], ["League", a.league], ["Umpires", (a.disciplines || []).map(cap).join(", ")], ["Experience", a.years], ["Highest level", a.level], ["USAFL Nationals", a.been], ["Heard about us from", a.heard], ["Anything else", a.note]].filter((p) => p[1]);
     return Object.keys(a).filter((k) => k !== "track" && a[k] !== "" && a[k] != null).map((k) => [cap(k.replace(/_/g, " ")), Array.isArray(a[k]) ? a[k].join(", ") : String(a[k])]);
@@ -444,30 +449,26 @@
     appsLive = true; appsError = "";
   }
   const refreshApplications = () => loadApplications().catch(() => { appsError = "Couldn't refresh the list. Showing what loaded last."; }).then(() => { if (route() === "applications" && !parts()[1]) render(); });
-  function saveDecision(app, was) { // already on screen; put back if the save fails
-    if (!app.live) return; const ok = app.status === "approved";
-    Hub.patchApplication(app.id, { status: app.status, decision_message: app.decision_message || null, reviewed_by: Hub.userId, reviewed_at: new Date().toISOString() })
-      .then(() => (ok && !app.track && app.role === "applicant" ? Hub.setRole(app.user_id, "umpire").then(() => { app.role = "umpire"; app.promoted = true; }) : null))
-      .catch(() => { Object.assign(app, was); render(); toast("Couldn't save that decision. Try again."); });
+  // Every Nationals 2027 EOI. Search and the discipline filter narrow the list; email or copy anyone straight from it.
+  const discsOf = (a) => (a.wantsAll || a.wants || "").toLowerCase();
+  const natAll = () => S.applications.filter((a) => a.track);
+  const natList = () => natAll().filter((a) => (!ui.stage || stageKey(a) === ui.stage) && (!ui.disc || discsOf(a).includes(ui.disc))).sort((a, b) => a.days - b.days);
+  const natFind = (a) => !ui.find || `${a.name} ${a.email} ${a.where}`.toLowerCase().includes(ui.find.trim().toLowerCase());
+  const reach = (a, big) => a.email ? (big ? `<div class="acts"><a class="btn main" href="mailto:${esc(a.email)}?subject=${encodeURIComponent("USAFL Nationals 2027")}">${icon("mail", "sm")} Email ${esc(a.name.split(" ")[0])}</a><button class="btn" data-copy="${esc(a.email)}">${icon("copy", "sm")} Copy email</button></div>`
+    : `<span class="reach"><a class="icon-btn" href="mailto:${esc(a.email)}?subject=${encodeURIComponent("USAFL Nationals 2027")}" aria-label="Email ${esc(a.name)}">${icon("mail", "sm")}</a><button class="icon-btn" data-copy="${esc(a.email)}" aria-label="Copy ${esc(a.name)}'s email">${icon("copy", "sm")}</button></span>`) : "";
+  function natRows() {
+    const cur = currentApp(), list = natList().filter(natFind);
+    return list.map((a) => `<div class="eoi"><a href="#/applications/${a.id}" ${cur && a.id === cur.id ? 'aria-current="true"' : ""}>${face(a.name)}<span class="grow"><b>${esc(a.name)}</b><span class="sub">${esc(a.wantsAll || cap(a.wants) || "Not given")} · ${stageName(a)}</span></span></a>${reach(a)}</div>`).join("")
+      || `<p class="empty">${natAll().length ? "Nobody matches that" : "No EOIs yet"}</p>`;
   }
-  function undoDecision(app, was) {
-    if (!app.live) return;
-    Hub.patchApplication(app.id, { status: was.status, decision_message: null, reviewed_by: null, reviewed_at: null }).catch(() => toast("Couldn't undo that. Reload and check."));
-    if (app.promoted) { app.promoted = false; app.role = "applicant"; Hub.setRole(app.user_id, "applicant").catch(() => {}); }
-  }
-  const currentApp = () => S.applications.find((a) => a.id === parts()[1]) || appSets()[ui.apps][0];
+  const currentApp = () => S.applications.find((a) => a.id === parts()[1]) || natList()[0];
   function viewApplications(id) {
-    const sets = appSets(), list = sets[ui.apps], cur = currentApp(), first = cur && cur.name.split(" ")[0];
-    let act = "";
-    if (cur && waiting(cur) && deciding && deciding.id === cur.id) {
-      const ok = deciding.kind === "approve";
-      act = `<label class="field"><span>Message to ${esc(first)}${ok ? " (optional)" : ""}</span><textarea id="msg" rows="3" ${decideError ? 'aria-invalid="true" aria-describedby="msg-e"' : ""}></textarea></label>${decideError ? `<p class="err" id="msg-e" role="alert" style="margin-top:8px">${esc(decideError)}</p>` : ""}<div class="acts" style="margin-top:12px"><button class="btn ${ok ? "main" : "ink"}" data-confirm>${ok ? "Approve" : "Decline"} ${esc(first)}</button><button class="btn text" data-cancel>Cancel</button></div>`;
-    } else if (cur && waiting(cur)) act = `<div class="acts"><button class="btn main" data-decide="approve">Approve</button><button class="btn" data-decide="decline">Decline</button></div>`;
-    else if (cur) act = cur.status === "withdrawn" ? `<div class="said" style="margin:0"><b>Withdrawn by ${esc(first)}</b></div>` : `<div class="said" style="margin:0"><b>${STATUS[cur.status]} ${ago(cur.decided_days).toLowerCase()} by ${esc(cur.decided_by)}</b>${esc(cur.decision_message || "No message was sent")}</div>`;
-    return title("Expressions of interest", seg("apps", [["waiting", "Waiting", sets.waiting.length], ["visiting", "Nationals", S.applications.filter((a) => a.track).length], ["decided", "Decided"]])) + (appsError ? `<p class="said" role="status" style="margin:0 0 24px">${esc(appsError)}</p>` : "") + (ui.apps === "visiting" ? stageBoard(list) : "") +
-      `<div class="inbox ${id ? "picked" : ""}"><div class="rows list">${list.map((a) => `<a href="#/applications/${a.id}" ${cur && a.id === cur.id ? 'aria-current="true"' : ""}>${face(a.name)}<span class="grow"><b>${esc(a.name)}</b><span class="sub">${ui.apps === "visiting" ? stageName(a) : a.track ? "Nationals 2027" : esc(a.where)}</span></span>${ui.apps === "visiting" ? (a.stage === 3 ? `<span class="tag ok">${icon("check", "sm")}<span class="sr">Booked in</span></span>` : "") : `<span class="sub">${waiting(a) ? ago(a.days) : STATUS[a.status]}</span>`}</a>`).join("") || `<p class="empty">${ui.apps === "waiting" ? "Nothing waiting" : ui.apps === "visiting" ? (ui.stage ? "Nobody here right now" : "No Visiting Umpires yet") : "No decisions yet"}</p>`}</div>
-      ${cur ? `<article class="sheet-like"><a class="btn slim back" href="#/applications" style="margin-bottom:20px">${icon("chevron-left", "sm")} All</a><div class="person">${face(cur.name, "")}<div><h2>${esc(cur.name)}</h2><p>${esc(cur.where)}${cur.email ? `<br />${esc(cur.email)}` : ""}</p></div></div>${act}
-        <dl class="qa" style="margin-top:24px">${cur.track ? `<div><dt>Coming to Nationals</dt><dd>${stageName(cur)}${cur.stage != null && cur.stage_days != null ? `<br /><span style="color:var(--ink-2);font-weight:400">Updated ${ago(cur.stage_days).toLowerCase()}</span>` : ""}</dd></div><div><dt>In Cincinnati</dt><dd>${cur.arrive && cur.leave ? `${dayName(cur.arrive)} to ${dayName(cur.leave)}, ${plural(nightsIn(cur.arrive, cur.leave), "night")}` : "No dates yet"}</dd></div>` : ""}<div><dt>Wants to umpire</dt><dd>${esc(cur.wantsAll || cap(cur.wants))}</dd></div>${cur.track ? "" : `<div><dt>Home club</dt><dd>${esc(cur.club)}</dd></div>`}${cur.answers.filter((q) => !(cur.track && q[0] === "Umpires")).map((q) => `<div><dt>${esc(q[0])}</dt><dd>${esc(q[1])}</dd></div>`).join("")}</dl>
+    const cur = currentApp(), n = natAll().length;
+    return title("Nationals 2027", `<span class="tag num">${plural(n, "EOI")}</span>`) + (appsError ? `<p class="said" role="status" style="margin:0 0 24px">${esc(appsError)}</p>` : "") + stageBoard(natList()) +
+      `<div class="finder"><label class="search">${icon("search")}<span class="sr">Search EOIs</span><input type="search" id="eoi-q" placeholder="Search by name or email" value="${esc(ui.find)}" /></label>${seg("disc", [["", "All"], ["field", "Field"], ["boundary", "Boundary"], ["goal", "Goal"]])}</div>
+      <div class="inbox ${id ? "picked" : ""}"><div class="rows list" id="eoi-rows">${natRows()}</div>
+      ${cur ? `<article class="sheet-like"><a class="btn slim back" href="#/applications" style="margin-bottom:20px">${icon("chevron-left", "sm")} All</a><div class="person">${face(cur.name, "")}<div><h2>${esc(cur.name)}</h2><p>${esc(cur.where)}${cur.email ? `<br />${esc(cur.email)}` : ""}</p></div></div>${reach(cur, true)}
+        <dl class="qa" style="margin-top:24px"><div><dt>Coming to Nationals</dt><dd>${stageName(cur)}${cur.stage != null && cur.stage_days != null ? `<br /><span style="color:var(--ink-2);font-weight:400">Updated ${ago(cur.stage_days).toLowerCase()}</span>` : ""}</dd></div><div><dt>In Cincinnati</dt><dd>${cur.arrive && cur.leave ? `${dayName(cur.arrive)} to ${dayName(cur.leave)}, ${plural(nightsIn(cur.arrive, cur.leave), "night")}` : "No dates yet"}</dd></div><div><dt>Wants to umpire</dt><dd>${esc(cur.wantsAll || cap(cur.wants))}</dd></div>${cur.answers.filter((q) => q[0] !== "Umpires").map((q) => `<div><dt>${esc(q[0])}</dt><dd>${esc(q[1])}</dd></div>`).join("")}<div><dt>EOI sent</dt><dd>${ago(cur.days)}</dd></div></dl>
         <h3>Committee notes</h3>${cur.notes.map((n) => `<div class="note-item"><b>${esc(n.author)}</b><span>${ago(n.days)}</span><p>${esc(n.body)}</p></div>`).join("")}<div class="stack" style="margin-top:12px"><label class="field"><span class="sr">Add a note</span><textarea id="note" rows="2" placeholder="Add a note"></textarea></label><div><button class="btn slim" data-note>Save note</button></div></div></article>` : ""}</div>`;
   }
 
@@ -487,8 +488,9 @@
   const REQ = ["Rules test", "Background check", "Concussion course", "SafeSport"];
   const memIssues = (m) => m.comp.split("").map((c, i) => (c === "a" ? "" : `${REQ[i]} ${c === "p" ? "waiting to be checked" : "missing"}`)).filter(Boolean).concat(m.expiring ? [`Accreditation ends ${dm(inDays(m.expiring))}`] : []);
   function memList() { const q = ui.q.trim().toLowerCase(); return S.members.filter((m) => (ui.mem === "all" || (ui.mem === "look" ? memIssues(m).length : ui.mem in m.acc)) && (!q || (m.name + " " + m.club + " " + m.where).toLowerCase().includes(q))); }
+  const memMail = () => { const to = memList().map((m) => m.email).filter(Boolean); return to.length ? `<a class="btn slim" href="mailto:?bcc=${encodeURIComponent(to.join(","))}&subject=${encodeURIComponent("USAFL Umpires")}">${icon("mail", "sm")} Email ${to.length === 1 ? "1 person" : `all ${to.length}`}</a>` : ""; };
   const memRows = () => memList().map((m) => { const no = memIssues(m); return `<li><input type="checkbox" data-mem="${m.id}" ${memSel.has(m.id) ? "checked" : ""} aria-label="Select ${esc(m.name)}" /><button class="grow" data-member="${m.id}" style="display:flex;align-items:center;gap:16px;min-height:48px">${face(m.name)}<span class="grow"><b>${esc(m.name)}</b><span class="sub ${no.length ? "late" : ""}">${no.length ? esc(no[0]) : esc(m.club)}</span></span></button><span class="lv sub">${Object.keys(m.acc).map((d) => `${cap(d)}, ${LADDER[m.acc[d]]}`).join("<br />")}</span></li>`; }).join("") || `<li><p class="empty" style="padding:0">No one matches</p></li>`;
-  function viewMembers() { return title("Members", `<label class="search">${icon("search")}<span class="sr">Search members</span><input type="search" id="mem-q" placeholder="Search" value="${esc(ui.q)}" /></label>`) + `<div style="margin-bottom:16px">${seg("mem", [["all", "All"], ["field", "Field"], ["boundary", "Boundary"], ["goal", "Goal"], ["look", "Needs a look", S.members.filter((m) => memIssues(m).length).length]])}</div><ul class="rows mem" id="mem-rows">${memRows()}</ul>`; }
+  function viewMembers() { return title("Members", `<label class="search">${icon("search")}<span class="sr">Search members</span><input type="search" id="mem-q" placeholder="Search" value="${esc(ui.q)}" /></label>`) + `<div class="finder">${seg("mem", [["all", "All"], ["field", "Field"], ["boundary", "Boundary"], ["goal", "Goal"], ["look", "Needs a look", S.members.filter((m) => memIssues(m).length).length]])}<span id="mem-mail">${memMail()}</span></div><ul class="rows mem" id="mem-rows">${memRows()}</ul>`; }
   function memberSheet(id) {
     const m = S.members.find((x) => x.id === id), no = memIssues(m);
     sheet(`<div class="person" style="margin:0">${face(m.name, "")}<div><h2 style="padding:0">${esc(m.name)}</h2><p>${esc(m.club)}</p></div></div><dl class="facts">${Object.keys(m.acc).map((d) => `<div><dt>${cap(d)} Umpire</dt><dd>${LADDER[m.acc[d]]}</dd></div>`).join("")}<div><dt>Games this year</dt><dd>${m.games}</dd></div><div><dt>Last game</dt><dd>${ago(m.last)}</dd></div>${m.assigned.length ? `<div><dt>Assigned</dt><dd>${esc(m.assigned.join(", "))}</dd></div>` : ""}</dl>${no.length ? `<div class="said"><b>Needs a look</b>${no.map(esc).join("<br />")}</div>` : ""}<div class="acts"><a class="btn" href="mailto:${esc(m.email)}">${icon("mail", "sm")} Email</a></div>`);
@@ -645,7 +647,7 @@
   const PAGES = {
     home: { umpire: homeUmpire, applicant: homeApplicant, visitor: homeVisitor, staff: homeStaff },
     games: { umpire: viewGames }, accreditation: { umpire: viewAccreditation },
-    training: { umpire: viewTraining, applicant: viewTraining, visitor: viewTraining, staff: viewTraining },
+    training: { umpire: viewTraining, applicant: viewTraining, staff: viewTraining },
     news: { umpire: viewNews, applicant: viewNews, visitor: viewNews, staff: viewNews }, profile: { umpire: viewProfile, applicant: viewProfile, visitor: viewProfile, staff: viewProfile },
     application: { applicant: viewApplication }, steps: { applicant: viewSteps }, checklist: { visitor: viewChecklist }, trip: { visitor: viewTrip },
     applications: { staff: viewApplications }, documents: { staff: viewDocuments }, members: { staff: viewMembers },
@@ -653,7 +655,7 @@
   // Addresses from the previous design keep working.
   const MOVED = { appointments: "games", events: "games", compliance: "accreditation", learning: "training", announcements: "news", "getting-started": "steps", ready: "checklist", more: "home" };
   function shell(r) {
-    const badge = role === "staff" ? { applications: S.queue.length, documents: S.docsWaiting.length } : {}, cur = r === "training" && role === "staff" ? "" : r;
+    const badge = role === "staff" ? { documents: S.docsWaiting.length } : {}, cur = r === "training" && role === "staff" ? "" : r;
     const links = NAV[role].map((n) => `<a href="#/${n[0]}" ${n[0] === cur ? 'aria-current="page"' : ""}>${icon(n[2])}<span>${n[1]}</span>${badge[n[0]] ? `<span class="count">${badge[n[0]]}</span>` : ""}</a>`).join("");
     const live = mode === "live", swap = !live || LIVE_ROLE[me.role] === "staff";
     const bar = `<div class="sample">${live ? `<span>Your profile${appsLive ? " and EOIs are" : " is"} live, the rest is sample data</span>` : `<span>Sample data</span>`}${swap ? `<label>Viewing as <select data-role aria-label="Viewing as">${Object.keys(ROLES).map((k) => `<option value="${k}" ${k === role ? "selected" : ""}>${ROLES[k]}</option>`).join("")}</select></label>` : ""}${live ? "" : "<button data-signin>Sign in</button>"}</div>`;
@@ -704,7 +706,8 @@
     if (on("[data-undo]")) { $("#toast").classList.remove("on"); if (undo) undo(); undo = null; return; }
     if (on("[data-close]")) return closeSheet();
     if ((b = on("[data-rl]"))) { const v = $("video", dlg); if (b.dataset.rl === "mute") v.muted = !v.muted; else if (v.paused) v.play().catch(() => {}); else v.pause(); return; }
-    if ((b = on("[data-ui]"))) { const [k, v] = b.dataset.ui.split("="); ui[k] = v; docSel.clear(); if (b.tagName === "A") return; deciding = null; if (k === "apps" && parts()[1]) location.hash = "#/applications"; else render(); const f = $(`[data-ui="${k}=${v}"]`); if (f) f.focus({ preventScroll: true }); return; }
+    if ((b = on("[data-copy]"))) { const m = b.dataset.copy; (navigator.clipboard ? navigator.clipboard.writeText(m) : Promise.reject()).then(() => toast(`Copied ${m}`), () => toast(`Couldn't copy. It's ${m}`)); return; }
+    if ((b = on("[data-ui]"))) { const [k, v] = b.dataset.ui.split("="); ui[k] = v; docSel.clear(); if (b.tagName === "A") return; if ((k === "apps" || k === "disc" || k === "stage") && parts()[1]) location.hash = "#/applications"; else render(); const f = $(`[data-ui="${k}=${v}"]`); if (f) f.focus({ preventScroll: true }); return; }
     if ((b = on("[data-theme]")) && b.tagName === "BUTTON") { if (b.dataset.theme) store.set("usafl.theme", b.dataset.theme); else try { localStorage.removeItem("usafl.theme"); } catch (x) {} applyTheme(); render(); return; }
     // training
     if ((b = on("[data-answer]"))) return playStep("answer", b.dataset.answer);
@@ -756,15 +759,6 @@
     if ((b = on("[data-member]"))) return memberSheet(b.dataset.member);
     const app = role === "staff" && route() === "applications" ? currentApp() : null;
     if (!app) return;
-    if ((b = on("[data-decide]"))) { deciding = { id: app.id, kind: b.dataset.decide }; decideError = ""; render(); $("#msg").focus(); return; }
-    if (on("[data-cancel]")) { deciding = null; decideError = ""; render(); return; }
-    if (on("[data-confirm]") && deciding) {
-      const msg = $("#msg").value.trim(); if (deciding.kind === "decline" && !msg) { decideError = `Tell ${app.name.split(" ")[0]} why`; render(); $("#msg").focus(); return; }
-      const was = { status: app.status, decided_days: app.decided_days, decided_by: app.decided_by, decision_message: app.decision_message }, ok = deciding.kind === "approve";
-      Object.assign(app, { status: ok ? "approved" : "declined", decided_days: 0, decided_by: "you", decision_message: msg }); deciding = null; decideError = ""; saveDecision(app, was);
-      const nx = appSets()[ui.apps][0]; go("#/applications" + (parts()[1] && nx && innerWidth > 1040 ? "/" + nx.id : ""));
-      toast(`${ok ? "Approved" : "Declined"} ${app.name}`, () => { undoDecision(app, was); Object.assign(app, was); go("#/applications/" + app.id); }); return;
-    }
     if (on("[data-note]")) { const body = $("#note").value.trim(); if (!body) { $("#note").focus(); return; } const n = { author: S.profile.full_name, days: 0, body }; app.notes.push(n); render(); toast("Note saved"); if (app.live) Hub.addNote(app.user_id, body).catch(() => { app.notes.splice(app.notes.indexOf(n), 1); render(); toast("Couldn't save that note. Try again."); }); }
   });
   function saveProfile(btn) {
@@ -778,18 +772,18 @@
   }
   document.addEventListener("change", (e) => {
     const t = e.target;
-    if (t.matches("[data-role]")) { role = t.value; if (mode !== "live") store.set("usafl.hub.previewRole", role); deciding = null; memSel.clear(); docSel.clear(); go("#/home"); scrollTo(0, 0); return; }
+    if (t.matches("[data-role]")) { role = t.value; if (mode !== "live") store.set("usafl.hub.previewRole", role); memSel.clear(); docSel.clear(); go("#/home"); scrollTo(0, 0); return; }
     if (t.matches("[data-doc], [data-mem]")) { const s = t.dataset.doc ? docSel : memSel, id = t.dataset.doc || t.dataset.mem; t.checked ? s.add(id) : s.delete(id); syncBulk(); return; }
     if (t.matches("[data-upload]") && t.files.length) { const c = S.compliance.find((x) => x.id === t.dataset.upload), was = { status: c.status, file: c.file }; c.status = "pending_review"; c.file = t.files[0].name; render(); toast(`${c.name} sent to the committee`, () => { Object.assign(c, was); render(); }); }
   });
-  document.addEventListener("input", (e) => { const t = e.target; if (t.dataset.v) { visit[t.dataset.v] = t.value; saveVisit(); } else if (t.id === "mem-q") { ui.q = t.value; $("#mem-rows").innerHTML = memRows(); } });
+  document.addEventListener("input", (e) => { const t = e.target; if (t.dataset.v) { visit[t.dataset.v] = t.value; saveVisit(); } else if (t.id === "mem-q") { ui.q = t.value; $("#mem-rows").innerHTML = memRows(); $("#mem-mail").innerHTML = memMail(); } else if (t.id === "eoi-q") { ui.find = t.value; $("#eoi-rows").innerHTML = natRows(); } });
   document.addEventListener("submit", (e) => {
     e.preventDefault(); const id = e.target.id;
     if (id === "fly-form") return flyNext(1);
     if (id === "gate-form") return gateSubmit();
     if (id === "pw-form") return changePassword();
   });
-  addEventListener("hashchange", () => { deciding = null; decideError = ""; if (dlg.open) closeSheet(); docSel.clear(); memSel.clear(); render(); scrollTo(0, 0); if (appsLive && mode === "live" && route() === "applications" && !parts()[1]) refreshApplications(); });
+  addEventListener("hashchange", () => { if (dlg.open) closeSheet(); docSel.clear(); memSel.clear(); render(); scrollTo(0, 0); if (appsLive && mode === "live" && route() === "applications" && !parts()[1]) refreshApplications(); });
   let rz = 0; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (globe && $("#globe")) flyTo(true); const g = ($("#trip-globe") || {})._g; if (g) g.repaint(); }, 80); });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
 
