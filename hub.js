@@ -455,8 +455,9 @@
       mail: () => `<h1>Check your email</h1><p>Open the link we sent to <b style="color:var(--ink)">${esc(g.email)}</b> ${g.mail === "reset" ? "to choose a new password" : "on any device, then sign in"}</p>${err}<div class="alt">${to("in", "Back to sign in")}<button class="btn" data-resend ${g.busy ? "disabled" : ""}>${g.busy ? "Sending" : "Send it again"}</button></div>`,
       new: () => `<h1>Choose a new password</h1>${form(pwField("g-pw", `Password (${PW_MIN} or more characters)`, "new-password"), "Save and sign in", "Saving")}`,
     };
-    return `<div class="gate ${shown.startsWith("gate") ? "" : "in"}"><div class="scene" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polygon class="far" points="62,0 100,0 100,100 24,100"/><polygon class="blade" points="59,0 62,0 24,100 7,100"/><polygon class="chip" points="100,30 93,45 100,62"/></svg><div class="ump"><img class="ball" src="img/ball.webp" alt="" /><img src="img/umpire.webp" alt="" /></div></div>
-      <header><div class="mark"><img src="icons/icon-192.png" alt="" />USAFL Umpires Hub</div><nav aria-label="More"><button data-preview>Look around with sample data</button><a href="${NATIVE ? "https://usaflumpires.com/nationals/" : "nationals/"}">Nationals 2026</a></nav></header><section class="mid">${V[g.view]()}</section></div>`;
+    return `<div class="gate ${shown.startsWith("gate") ? "" : "in"}"><div class="stickers" aria-hidden="true"><img class="whistle" src="img/sticker-whistle.svg" alt="" /><img class="flags" src="img/sticker-flags.svg" alt="" /></div>
+      <section class="mid"><img class="logo" src="icons/icon-192.png" alt="USAFL Umpires Hub" />${V[g.view]()}</section>
+      <nav class="foot" aria-label="More"><button data-preview>Look around with sample data</button><a href="${NATIVE ? "https://usaflumpires.com/nationals/" : "nationals/"}">Nationals 2026</a></nav></div>`;
   }
   async function gateSubmit() {
     const g = gate, val = (id) => ($(id) || { value: "" }).value, pass = val("#g-pw"), name = val("#g-name").trim(); if ($("#g-email")) g.email = val("#g-email").trim();
