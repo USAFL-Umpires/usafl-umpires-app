@@ -237,10 +237,11 @@
   const NATS = { starts: new Date(2027, 9, 15), dates: "15–17 October 2027", place: "Warren County, Ohio" };
   const PORTS = {
     VIC: { code: "MEL", name: "Melbourne", state: "Victoria", at: [144.84, -37.67], side: "l", dy: 4 }, NSW: { code: "SYD", name: "Sydney", state: "New South Wales", at: [151.18, -33.95] },
-    QLD: { code: "BNE", name: "Brisbane", state: "Queensland", at: [153.12, -27.38] }, SA: { code: "ADL", name: "Adelaide", state: "South Australia", at: [138.53, -34.95], side: "l" },
-    WA: { code: "PER", name: "Perth", state: "Western Australia", at: [115.97, -31.94] }, TAS: { code: "HBA", name: "Hobart", state: "Tasmania", at: [147.51, -42.84] },
-    ACT: { code: "CBR", name: "Canberra", state: "ACT", at: [149.19, -35.31], side: "l" }, NT: { code: "DRW", name: "Darwin", state: "Northern Territory", at: [130.88, -12.41] },
+    QLD: { code: "BNE", name: "Brisbane", state: "Queensland", at: [153.12, -27.38] }, SA: { code: "ADL", name: "Adelaide", state: "South Australia", at: [138.53, -34.95], side: "l", dy: -12 },
+    WA: { code: "PER", name: "Perth", state: "Western Australia", at: [115.97, -31.94], side: "l" }, TAS: { code: "HBA", name: "Hobart", state: "Tasmania", at: [147.51, -42.84] },
+    ACT: { code: "CBR", name: "Canberra", state: "ACT", at: [149.19, -35.31], side: "l", dy: 2 }, NT: { code: "DRW", name: "Darwin", state: "Northern Territory", at: [130.88, -12.41] },
   };
+  const INLAND = [134, -25]; // where the flight starts when someone types a place we have no airport for
   const ZONE = { VIC: "Australia/Melbourne", NSW: "Australia/Sydney", QLD: "Australia/Brisbane", SA: "Australia/Adelaide", WA: "Australia/Perth", TAS: "Australia/Hobart", ACT: "Australia/Sydney", NT: "Australia/Darwin" };
   // Hours Ohio is behind home during Nationals, from the real time zones.
   const hoursBehind = (st) => { const at = new Date(Date.UTC(2027, 9, 16, 16)), h = (z) => { const p = {}; new Intl.DateTimeFormat("en-US", { timeZone: z, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(at).forEach((x) => { p[x.type] = +x.value; }); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute); }; return (h(ZONE[st]) - h("America/New_York")) / 36e5; };
@@ -248,15 +249,15 @@
   function ticket(name, a, t = 1) {
     const p = PORTS[a.state] || { code: "AUS" };
     return `<div class="ticket" style="--t:${t}"><div class="ports"><b>${p.code}</b><i>${icon("plane")}</i><b>CVG</b></div>
-      <dl><div class="all"><dt>Umpire</dt><dd>${esc(name)}</dd></div><div><dt>${a.disciplines.length > 1 ? "Roles" : "Role"}</dt><dd>${esc(a.disciplines.map(cap).join(", "))}</dd></div><div><dt>Experience</dt><dd>${esc(a.years)}</dd></div>${a.league ? `<div class="all"><dt>From</dt><dd>${esc(a.league)}</dd></div>` : ""}</dl>
+      <dl><div class="all"><dt>Umpire</dt><dd>${esc(name)}</dd></div><div><dt>${a.disciplines.length > 1 ? "Roles" : "Role"}</dt><dd>${esc(a.disciplines.map(cap).join(", "))}</dd></div><div><dt>Experience</dt><dd>${esc(a.years)}</dd></div>${a.state && !PORTS[a.state] ? `<div class="all"><dt>Flying from</dt><dd>${esc(a.state)}</dd></div>` : ""}${a.league ? `<div class="all"><dt>${a.state && !PORTS[a.state] ? "League" : "From"}</dt><dd>${esc(a.league)}</dd></div>` : ""}</dl>
       <div class="stub"><span>${NATS.dates}</span><span>${NATS.place.split(", ")[1]}, USA</span></div></div>`;
   }
   const ELSE = "Somewhere else";
   const FLY = ["name", "home", "what", "years", "level", "been", "heard", "account"];
-  const blankVisit = () => ({ step: -1, first: "", last: "", state: "", league: "", disciplines: [], years: "", level: "", been: "", note: "", heard: "", heardOther: "", email: "", sent: false });
+  const blankVisit = () => ({ step: -1, first: "", last: "", state: "", place: "", league: "", disciplines: [], years: "", level: "", been: "", note: "", heard: "", heardOther: "", email: "", sent: false });
   let visit = Object.assign(blankVisit(), store.get("usafl.hub.visit") || {}), visitError = "", visitBusy = false, flown = null, visitDir = true;
   const saveVisit = () => store.set("usafl.hub.visit", visit);
-  const visitAnswers = (v) => ({ track: "nationals-2027", state: v.state, league: v.league, disciplines: v.disciplines, years: v.years, level: v.level, been: v.been, note: v.note, heard: v.heard === ELSE ? `${ELSE}: ${v.heardOther.trim()}` : v.heard });
+  const visitAnswers = (v) => ({ track: "nationals-2027", state: v.state === "OTHER" ? v.place.trim() : v.state, league: v.league, disciplines: v.disciplines, years: v.years, level: v.level, been: v.been, note: v.note, heard: v.heard === ELSE ? `${ELSE}: ${v.heardOther.trim()}` : v.heard });
   const visitName = () => [visit.first.trim(), visit.last.trim()].filter(Boolean).join(" ");
 
   function viewVisit() {
@@ -265,7 +266,7 @@
     const inp = (f, label, x = "") => `<label class="field"><span>${label}</span><input data-v="${f}" value="${esc(v[f])}" ${x} /></label>`;
     const Q = {
       name: ["What's your name?", `<div class="stack">${inp("first", "First name", 'autocomplete="given-name" autofocus')}${inp("last", "Last name", 'autocomplete="family-name"')}</div>`],
-      home: [`Where are you flying from, ${esc(v.first)}?`, `<div class="opts two" role="radiogroup">${Object.keys(PORTS).map((s) => `<button class="choice" role="radio" aria-checked="${v.state === s}" data-state="${s}"><span class="grow">${PORTS[s].name}</span><span class="tick">${icon("check")}</span></button>`).join("")}</div>`],
+      home: [`Where are you flying from, ${esc(v.first)}?`, `<div class="opts two" role="radiogroup">${Object.keys(PORTS).map((s) => `<button class="choice" role="radio" aria-checked="${v.state === s}" data-state="${s}"><span class="grow">${PORTS[s].name}</span><span class="tick">${icon("check")}</span></button>`).join("")}<button class="choice wide" role="radio" aria-checked="${v.state === "OTHER"}" data-state="OTHER"><span class="grow">Other</span><span class="tick">${icon("check")}</span></button></div>${v.state === "OTHER" ? `<div style="margin-top:20px">${inp("place", "Your city or town", 'maxlength="80" autocomplete="address-level2"')}</div>` : ""}`],
       what: ["What do you umpire?", `<div class="opts">${["field", "boundary", "goal"].map((d) => `<button class="choice" aria-pressed="${v.disciplines.includes(d)}" data-many="${d}"><span class="grow">${cap(d)}</span><span class="tick">${icon("check")}</span></button>`).join("")}</div><div style="margin-top:20px">${inp("league", "Your league")}</div>`],
       years: ["How long have you been umpiring?", pickOne("years", ["1 to 2 years", "3 to 5 years", "6 to 10 years", "More than 10 years"])],
       level: ["What's the highest level you've done?", pickOne("level", ["Juniors", "Community seniors", "State league", "Talent pathway or higher"])],
@@ -275,7 +276,7 @@
     };
     const err = visitError ? `<p class="err" role="alert">${esc(visitError)}</p>` : "";
     const body = k === "start" ? `<h1>Come and umpire Nationals in Ohio</h1><p>${NATS.dates}, ${NATS.place}</p><div class="nav"><button class="btn main" data-fly="next">Get your ticket</button></div>`
-      : k === "sent" ? `<h1>You're on the list, ${esc(v.first)}</h1><div class="printer">${ticket(visitName(), v)}</div>${v.confirm ? `<p style="margin:28px 0 0">Open the link we sent to <b style="color:var(--ink)">${esc(v.email)}</b> on any device, then sign in with your password</p>${err}<div class="nav"><button class="btn main" data-fly="signin">Sign in</button><button class="btn" data-fly="resend" ${visitBusy ? "disabled" : ""}>${visitBusy ? "Sending" : "Send it again"}</button></div>` : `<p style="margin:28px 0 0">The committee will read your answers and get back to you at <b style="color:var(--ink)">${esc(v.email)}</b></p><div class="nav"><button class="btn main" data-fly="enter">Go to my dashboard</button></div>`}`
+      : k === "sent" ? `<h1>You're on the list, ${esc(v.first)}</h1><div class="printer">${ticket(visitName(), visitAnswers(v))}</div>${v.confirm ? `<p style="margin:28px 0 0">Open the link we sent to <b style="color:var(--ink)">${esc(v.email)}</b> on any device, then sign in with your password</p>${err}<div class="nav"><button class="btn main" data-fly="signin">Sign in</button><button class="btn" data-fly="resend" ${visitBusy ? "disabled" : ""}>${visitBusy ? "Sending" : "Send it again"}</button></div>` : `<p style="margin:28px 0 0">The committee will read your answers and get back to you at <b style="color:var(--ink)">${esc(v.email)}</b></p><div class="nav"><button class="btn main" data-fly="enter">Go to my dashboard</button></div>`}`
       : `<form id="fly-form" novalidate style="display:contents"><h1>${Q[k][0]}</h1><div>${Q[k][1]}</div>${err}<div class="nav"><button type="button" class="btn" data-fly="back" aria-label="Back">${icon("chevron-left")}</button><button class="btn main" ${visitBusy ? "disabled" : ""}>${k === "account" ? (visitBusy ? "Printing" : "Print my ticket") : "Next"}</button></div></form>`;
     const f = v.sent ? 1 : Math.max(0, v.step) / FLY.length;
     return `<div class="fly ${v.sent ? "sent" : ""}"><section class="panel"><div class="head"><a class="mark" href="#/home" aria-label="USAFL Umpires, home"><img src="icons/icon-192.png" alt="" /></a>${v.step >= 0 || v.sent ? line(f, "Sign-up progress") : `<a class="btn slim" href="#/home" style="margin-left:auto">Sign in</a>`}</div><div class="body ${visitDir ? "in" : ""}">${body}</div></section>
@@ -292,13 +293,13 @@
     if (k === "start") globe.go({ from: PORTS.VIC.at, t: 0.5, zoom: 1, at: [-160, 4], route: true }, jump);
     else if (k === "name") globe.go({ t: 0, zoom: phone ? 1.1 : 1.15, at: [146, -20] }, jump);
     else if (k === "home") globe.go({ from: p && p.at, t: 0, zoom: phone ? 1.65 : 2.5, at: [134, phone ? -25 : -27.5], picked: v.state, cities: Object.keys(PORTS).map((s) => ({ id: s, name: PORTS[s].name, lon: PORTS[s].at[0], lat: PORTS[s].at[1], side: PORTS[s].side, dy: PORTS[s].dy })) }, jump);
-    else globe.go({ from: p.at, t, zoom: phone ? 1.15 : 1.2, route: true, ms: 1500 }, jump);
+    else globe.go({ from: p ? p.at : INLAND, t, zoom: phone ? 1.15 : 1.2, route: true, ms: 1500 }, jump);
   }
   // What a question still needs: [message, input to focus], or null when it's answered.
   function visitGap(k) {
     const v = visit;
     if (k === "name") return v.first.trim() ? null : ["Add your first name", "first"];
-    if (k === "home") return v.state ? null : ["Pick where you're flying from"];
+    if (k === "home") return !v.state ? ["Pick where you're flying from"] : v.state === "OTHER" && !v.place.trim() ? ["Add your city or town", "place"] : null;
     if (k === "what") return !v.disciplines.length ? ["Pick at least one"] : v.league.trim() ? null : ["Add your league", "league"];
     if (k === "account") return isEmail(v.email.trim()) ? (($("#fly-pw") || { value: "" }).value.length < PW_MIN ? [`Make your password ${PW_MIN} or more characters`, "fly-pw"] : null) : ["Enter your email address", "email"];
     if (k === "heard" && v.heard === ELSE && !v.heardOther.trim()) return ["Tell us where you found us", "heardOther"];
@@ -335,7 +336,8 @@
   // Puts a visiting umpire's answers in front of the committee and fills in their profile.
   async function handIn(answers, name) {
     const app = await Hub.submitApplication(answers);
-    const row = await Hub.saveProfile({ full_name: name || null, preferred_name: (name || "").split(" ")[0] || null, state: answers.state, country: "Australia", home_club: answers.league || null, disciplines: answers.disciplines });
+    const known = !!PORTS[answers.state];
+    const row = await Hub.saveProfile({ full_name: name || null, preferred_name: (name || "").split(" ")[0] || null, state: known ? answers.state : null, city: known ? null : answers.state, country: known ? "Australia" : null, home_club: answers.league || null, disciplines: answers.disciplines });
     return { app, row };
   }
   function viewChecklist() {
@@ -345,7 +347,7 @@
   function viewTrip() {
     const a = S.visit, p = PORTS[a.state], h = p ? hoursBehind(a.state) : 0;
     return title("Nationals 2027") + `<div class="place"><canvas id="trip-globe" data-r="0.45" data-cy="0.52" aria-hidden="true"></canvas>${p ? `<div class="odo"><b>${Math.round(tripGlobeKm(p)).toLocaleString("en-US")} km</b><span>from ${p.name}</span></div>` : ""}</div>
-      <div class="duo" style="margin-top:12px"><section class="card"><dl class="facts" style="margin:0"><div><dt>Dates</dt><dd>${NATS.dates}</dd></div><div><dt>Where</dt><dd>${NATS.place}</dd></div><div><dt>Fly into</dt><dd>Cincinnati (CVG)</dd></div>${p ? `<div><dt>Time difference</dt><dd>${h} hours behind ${p.name}</dd></div>` : ""}</dl></section><section class="card"><dl class="facts" style="margin:0">${[["Umpires", a.disciplines.map(cap).join(", ")], ["League", a.league], ["Experience", a.years], ["Highest level", a.level], ["USAFL Nationals", a.been]].filter((r) => r[1]).map((r) => `<div><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join("")}</dl></section></div>`;
+      <div class="duo" style="margin-top:12px"><section class="card"><dl class="facts" style="margin:0"><div><dt>Dates</dt><dd>${NATS.dates}</dd></div><div><dt>Where</dt><dd>${NATS.place}</dd></div><div><dt>Fly into</dt><dd>Cincinnati (CVG)</dd></div>${p ? `<div><dt>Time difference</dt><dd>${h} hours behind ${p.name}</dd></div>` : ""}</dl></section><section class="card"><dl class="facts" style="margin:0">${[["Flying from", p ? "" : a.state], ["Umpires", a.disciplines.map(cap).join(", ")], ["League", a.league], ["Experience", a.years], ["Highest level", a.level], ["USAFL Nationals", a.been]].filter((r) => r[1]).map((r) => `<div><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join("")}</dl></section></div>`;
   }
   const tripGlobeKm = (p) => { const r = Math.PI / 180, [a, b] = p.at, c = -84.67, d = 39.05; return Math.acos(Math.sin(b * r) * Math.sin(d * r) + Math.cos(b * r) * Math.cos(d * r) * Math.cos((a - c) * r)) * 6371; };
 
@@ -588,11 +590,11 @@
     if (key !== shown && !focus) { view.classList.remove("in"); void view.offsetWidth; view.classList.add("in"); } else view.classList.remove("in");
     shown = key; syncBulk();
     document.title = (r === "home" ? "" : (NAV[role].find((n) => n[0] === r) || [0, cap(r)])[1] + " · ") + "USAFL Umpires Hub";
-    const tg = $("#trip-globe"); if (tg && PORTS[S.visit.state]) { const g = window.HubGlobe(tg); tg._g = g; g.go({ from: PORTS[S.visit.state].at, t: 0.5, at: [-155, 6], zoom: 1, route: true }, true); g.go({ from: PORTS[S.visit.state].at, t: 1, at: [-155, 6], zoom: 1, route: true, ms: 2200 }); }
+    const tg = $("#trip-globe"); if (tg) { const from = (PORTS[S.visit.state] || { at: INLAND }).at, g = window.HubGlobe(tg); tg._g = g; g.go({ from, t: 0.5, at: [-155, 6], zoom: 1, route: true }, true); g.go({ from, t: 1, at: [-155, 6], zoom: 1, route: true, ms: 2200 }); }
   }
   const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
   function applyTheme() { const t = store.get("usafl.theme"), d = t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches); document.documentElement.dataset.theme = d ? "dark" : "light"; $("#theme-color").content = d ? "#0e0e0d" : "#eae9e4"; if (NATIVE) window.Capacitor.Plugins.StatusBar.setStyle({ style: d ? "DARK" : "LIGHT" }).catch(() => {}); [globe, ($("#trip-globe") || {})._g].forEach((g) => { if (g) g.repaint(); }); }
-  function pickState(id) { visit.state = id; visitError = ""; visitDir = false; saveVisit(); render(); const b = $(`[data-state="${id}"]`); if (b) b.focus({ preventScroll: true }); }
+  function pickState(id) { visit.state = id; visitError = ""; visitDir = false; saveVisit(); render(); const b = id === "OTHER" ? $('[data-v="place"]') : $(`[data-state="${id}"]`); if (b) b.focus({ preventScroll: id !== "OTHER" }); }
 
   // ---------- events ----------
   document.addEventListener("click", (e) => {
