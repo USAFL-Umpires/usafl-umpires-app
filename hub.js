@@ -431,7 +431,7 @@
   // ---------- sign in ----------
   const linkError = (e) => (e.status === 429 ? "You've asked for a few already. Wait a minute, then try again." : e.status ? "We couldn't send that. Check the address and try again." : "You seem to be offline. Check your connection and try again.");
   const PW_MIN = 8, isEmail = (v) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
-  const pwField = (id, label, auto) => `<div class="field pw"><label for="${id}">${label}</label><div><input type="password" id="${id}" name="password" autocomplete="${auto}" autocapitalize="none" spellcheck="false" /><button type="button" data-peek="${id}" aria-label="Show password">Show</button></div></div>`;
+  const pwField = (id, label, auto, extra = "") => `<div class="field pw"><label for="${id}">${label}</label>${extra}<div><input type="password" id="${id}" name="password" autocomplete="${auto}" autocapitalize="none" spellcheck="false" /><button type="button" data-peek="${id}" aria-label="Show password">Show</button></div></div>`;
   function authError(e) {
     if (!e.status) return "You seem to be offline. Check your connection and try again.";
     if (e.status === 429) return "Too many tries. Wait a minute, then try again.";
@@ -449,15 +449,14 @@
     const g = gate, err = g.error ? `<p class="err" id="g-e" role="alert">${esc(g.error)}</p>` : "", email = `<label class="field"><span>Email</span><input type="email" id="g-email" name="email" autocomplete="username" inputmode="email" value="${esc(g.email)}" /></label>`;
     const form = (inner, label, busy) => `<form id="gate-form" novalidate>${inner}${err}<button class="btn ink" ${g.busy ? "disabled" : ""}>${g.busy ? busy : label}</button></form>`, to = (view, label) => `<button class="btn" data-gate="${view}">${label}</button>`;
     const V = {
-      in: () => `<h1>Sign in</h1>${g.notice ? `<p class="tell" role="status">${esc(g.notice)}</p>` : ""}${form(email + pwField("g-pw", "Password", "current-password"), "Sign in", "Signing in")}<div class="alt">${to("join", "Create an account")}${to("forgot", "Forgot password")}</div><a class="invite" href="#/visit">${icon("plane")}<span>Coming from Australia for Nationals 2027?</span>${icon("arrow-right")}</a>`,
+      in: () => `<h1>Sign in</h1>${g.notice ? `<p class="tell" role="status">${esc(g.notice)}</p>` : ""}${form(email + pwField("g-pw", "Password", "current-password", `<button type="button" class="lost" data-gate="forgot">Forgot password</button>`), "Sign in", "Signing in")}<div class="alt">${to("join", "Create an account")}</div><a class="invite" href="#/visit"><span>Coming from Australia for Nationals 2027?</span>${icon("arrow-right")}</a>`,
       join: () => `<h1>Create your account</h1>${form(`<label class="field"><span>Full name</span><input id="g-name" name="name" autocomplete="name" /></label>` + email + pwField("g-pw", `Password (${PW_MIN} or more characters)`, "new-password"), "Create account", "Creating")}<div class="alt">${to("in", "I have an account")}</div>`,
       forgot: () => `<h1>Reset your password</h1>${form(email, "Email me a reset link", "Sending")}<div class="alt">${to("in", "Back to sign in")}</div>`,
       mail: () => `<h1>Check your email</h1><p>Open the link we sent to <b style="color:var(--ink)">${esc(g.email)}</b> ${g.mail === "reset" ? "to choose a new password" : "on any device, then sign in"}</p>${err}<div class="alt">${to("in", "Back to sign in")}<button class="btn" data-resend ${g.busy ? "disabled" : ""}>${g.busy ? "Sending" : "Send it again"}</button></div>`,
       new: () => `<h1>Choose a new password</h1>${form(pwField("g-pw", `Password (${PW_MIN} or more characters)`, "new-password"), "Save and sign in", "Saving")}`,
     };
-    return `<div class="gate ${shown.startsWith("gate") ? "" : "in"}"><div class="stickers" aria-hidden="true"><img class="whistle" src="img/sticker-whistle.svg" alt="" /><img class="flags" src="img/sticker-flags.svg" alt="" /></div>
-      <section class="mid"><img class="logo" src="icons/icon-192.png" alt="USAFL Umpires Hub" />${V[g.view]()}</section>
-      <nav class="foot" aria-label="More"><button data-preview>Look around with sample data</button><a href="${NATIVE ? "https://usaflumpires.com/nationals/" : "nationals/"}">Nationals 2026</a></nav></div>`;
+    return `<div class="gate"><div class="side"><div class="mark"><img src="icons/icon-192.png" alt="" />USAFL Umpires Hub</div><section class="mid">${V[g.view]()}</section>
+      <nav class="foot" aria-label="More"><button data-preview>Look around with sample data</button><a href="${NATIVE ? "https://usaflumpires.com/nationals/" : "nationals/"}">Nationals 2026</a></nav></div><img class="shot" src="img/signin.webp" alt="" /></div>`;
   }
   async function gateSubmit() {
     const g = gate, val = (id) => ($(id) || { value: "" }).value, pass = val("#g-pw"), name = val("#g-name").trim(); if ($("#g-email")) g.email = val("#g-email").trim();
