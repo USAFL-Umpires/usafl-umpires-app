@@ -73,7 +73,7 @@ window.HubGlobe = function (canvas) {
       }
     }
     if (cities.length) {
-      ctx.font = `600 13px "Instrument Sans", sans-serif`; ctx.textBaseline = "middle";
+      ctx.font = `600 13px "Open Sauce One", sans-serif`; ctx.textBaseline = "middle";
       cities.forEach((c) => {
         const v = vec(c.lon, c.lat), p = proj(v[0], v[1], v[2]); if (p[2] < 0.1) return;
         const on = c.id === picked; c.x = p[0]; c.y = p[1];
