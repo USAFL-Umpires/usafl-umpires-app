@@ -83,7 +83,7 @@
     // how: what to do, in order. links: [label, address]; %PORT% becomes the umpire's home airport.
     visitSteps: [
       { title: "Make your profile", art: "person", done: true, group: "Get ready" },
-      { title: "Get your ESTA", art: "passport", flag: true, body: "Your approval to enter the US", done: false, group: "Get ready",
+      { title: "Get your ESTA", art: "passport", body: "Your approval to enter the US", done: false, group: "Get ready",
         how: ["Most Australians can visit the US for up to 90 days with an ESTA instead of a visa. You need a passport with the chip symbol on the cover.", "Apply before you pay for flights. It costs about US$40 and lasts 2 years, or until your passport expires.", "Use the official site below. Other sites charge extra to fill in the same form.", "If you can't get an ESTA, you'll need a visa. Start early, because it takes longer."],
         links: [["Apply for your ESTA", "https://esta.cbp.dhs.gov/"], ["US visas", "https://travel.state.gov/"], ["Smartraveller advice", "https://www.smartraveller.gov.au/destinations/americas/united-states-america"]] },
       { title: "Book your flights", art: "plane", body: "Fly into Cincinnati or Dayton", done: false, group: "Book it",
