@@ -38,6 +38,10 @@
   let mode = "gate", me = null; // gate = signed out, loading, live = signed in, preview = sample data only
   const LIVE_ROLE = { applicant: "applicant", umpire: "umpire", coach: "staff", admin: "staff" };
   // view: in, join, forgot, mail (an email is on its way; `mail` says which) or new (choosing a password after a reset link)
+  // Someone new only ever sees real information. News, training and first steps aren't connected yet, so they don't get those pages.
+  // newcomer = has an account but hasn't sent an expression of interest yet.
+  const realOnly = () => mode === "live" && me.role === "applicant", newcomer = () => realOnly() && role === "applicant";
+  const navFor = () => (newcomer() ? [] : NAV[role]);
   const gate = { view: "in", email: "", mail: "", error: "", notice: "", busy: false };
   function roleTitle() {
     if (mode === "live" && role === LIVE_ROLE[me.role]) { if (me.role === "admin") return "Committee Admin"; if (me.role === "coach") return "Umpire Coach"; }
@@ -106,7 +110,11 @@
       ${reelTile("s3")}</div>`;
   }
   const track = (list, at) => `<ol class="track">${list.map((t, i) => `<li class="${i < at ? "done" : i === at ? "now" : ""}"${i === at ? ' aria-current="step"' : ""}>${t}</li>`).join("")}</ol>`;
+  const homeNewcomer = () => `<div class="bento"><section class="tile hot match s5 tall">${grain}${top("Nationals 2027")}<h1>Coming over from Australia?</h1><p class="when">${NATS.dates}<br />${NATS.place}</p><div class="push" style="position:relative;z-index:1"><div class="acts"><a class="btn ink" href="#/visit">Express interest</a></div></div></section>
+      <a class="tile s7" href="mailto:liam.usafl@gmail.com?subject=Umpiring%20in%20the%20US">${top("Umpiring in the US", go45())}<div class="push">${beside("whistle", "<h2>Email us to get started</h2>")}</div></a>
+      <section class="tile sand s4">${top("Nationals 2027")}<div class="push">${beside("calendar", fig(daysTo(NATS.starts), "days"))}</div></section>${reelTile("s3 fill", "See what last year was like")}</div>`;
   function homeApplicant() {
+    if (newcomer()) return homeNewcomer();
     const A = S.application, gone = A.status === "withdrawn", next = S.onboarding.find((o) => !o.done), n = S.onboarding.filter((o) => o.done).length;
     return `<div class="bento"><section class="tile hot match s5 tall">${grain}${top("Your expression of interest")}<h1>${gone ? "Withdrawn" : A.status === "approved" ? "You're in" : "With the committee"}</h1>${gone ? "" : `<p class="when">Sent ${ago(A.submitted_days).toLowerCase()}</p>`}<div class="push" style="position:relative;z-index:1">${gone ? "" : track(["Sent", "In review", "Decision"], ["submitted", "under_review", "approved"].indexOf(A.status))}<div class="acts"><a class="btn ink" href="#/application">${gone ? "Send it again" : "See your answers"}</a></div></div></section>
       <a class="tile s7" href="#/steps">${top("First steps", go45())}<div class="push">${beside("list", `<h2>${next ? esc(next.title) : "All done"}</h2>`)}${dots(S.onboarding.map((o) => o.done))}<p class="num" style="margin-top:12px">${n} of ${S.onboarding.length}</p></div></a>
@@ -206,9 +214,7 @@
 
   // ---------- news ----------
   const AUDIENCE = { "": "Everyone", umpire: "Umpires", applicant: "Prospective Umpires" };
-  // A signed-in Visiting Umpire only ever sees real information, and news posts aren't connected yet, so they get no News.
-  const realVisitor = () => mode === "live" && me.role === "applicant" && role === "visitor";
-  const news = () => (realVisitor() ? [] : S.announcements).filter((a) => role === "staff" || (!a.draft && (!a.audience || a.audience === (role === "visitor" ? "applicant" : role))));
+  const news = () => (realOnly() ? [] : S.announcements).filter((a) => role === "staff" || (!a.draft && (!a.audience || a.audience === (role === "visitor" ? "applicant" : role))));
   const unread = () => { const t = news().filter((a) => !a.draft)[0]; return t && store.get("usafl.hub.newsSeen") !== t.title; };
   function viewNews() {
     const t = news().filter((a) => !a.draft)[0]; if (t) store.set("usafl.hub.newsSeen", t.title);
@@ -340,7 +346,7 @@
       <div class="stub"><span>${NATS.dates}</span>${barcode}</div></div>`;
   }
   const ELSE = "Somewhere else";
-  const FLY = ["name", "home", "what", "years", "level", "been", "heard", "account"];
+  const FLY = ["name", "home", "what", "years", "level", "been", "heard", "account"], fly = () => (newcomer() ? FLY.slice(0, -1) : FLY);
   const blankVisit = () => ({ step: -1, first: "", last: "", state: "", place: "", league: "", disciplines: [], years: "", level: "", been: "", note: "", heard: "", heardOther: "", email: "", sent: false });
   let visit = Object.assign(blankVisit(), store.get("usafl.hub.visit") || {}), visitError = "", visitBusy = false, flown = null, visitDir = true;
   const saveVisit = () => store.set("usafl.hub.visit", visit);
@@ -348,7 +354,7 @@
   const visitName = () => [visit.first.trim(), visit.last.trim()].filter(Boolean).join(" ");
 
   function viewVisit() {
-    const v = visit, k = v.sent ? "sent" : v.step < 0 ? "start" : FLY[v.step];
+    const v = visit, k = v.sent ? "sent" : v.step < 0 ? "start" : fly()[v.step];
     const pickOne = (f, list, two) => `<div class="opts ${two ? "two" : ""}" role="radiogroup">${list.map((o) => (Array.isArray(o) ? o : [o, o])).map(([val, label]) => `<button class="choice" role="radio" aria-checked="${v[f] === val}" data-one="${f}" data-val="${esc(val)}"><span class="grow">${esc(label)}</span><span class="tick">${icon("check")}</span></button>`).join("")}</div>`;
     const inp = (f, label, x = "") => `<label class="field"><span>${label}</span><input data-v="${f}" value="${esc(v[f])}" ${x} /></label>`;
     const Q = {
@@ -362,11 +368,11 @@
       account: ["Last one. Set up your sign-in", `<div class="stack">${inp("email", "Email", 'type="email" name="email" autocomplete="username" inputmode="email" autofocus')}${pwField("fly-pw", `Password (${PW_MIN} or more characters)`, "new-password")}</div>`],
     };
     const err = visitError ? `<p class="err" role="alert">${esc(visitError)}</p>` : "";
-    const body = k === "start" ? `<h1>Come and umpire Nationals in Ohio</h1><p>The USAFL's 30th anniversary Nationals, <span style="white-space:nowrap">${NATS.dates}</span></p><details class="info"><summary>More info ${icon("chevron-down", "sm")}</summary><div>${plan([["Level", "Every umpire is welcome, whatever your experience"]].concat(COSTS))}<button class="btn" data-weekend>See the weekend</button></div></details><div class="nav"><button class="btn main" data-fly="next">Express interest</button><a class="btn" href="#/home">Sign in</a></div>`
+    const body = k === "start" ? `<h1>Come and umpire Nationals in Ohio</h1><p>The USAFL's 30th anniversary Nationals, <span style="white-space:nowrap">${NATS.dates}</span></p><details class="info"><summary>More info ${icon("chevron-down", "sm")}</summary><div>${plan([["Level", "Every umpire is welcome, whatever your experience"]].concat(COSTS))}<button class="btn" data-weekend>See the weekend</button></div></details><div class="nav"><button class="btn main" data-fly="next">Express interest</button><a class="btn" href="#/home">${newcomer() ? "Not now" : "Sign in"}</a></div>`
       : k === "sent" ? `<h1>We've got your expression of interest</h1><div class="printer">${ticket(visitName(), visitAnswers(v))}</div>${v.confirm ? `<p style="margin:28px 0 0">Open the link we sent to <b style="color:var(--ink)">${esc(v.email)}</b> on any device, then sign in with your password</p>${err}<div class="nav"><button class="btn main" data-fly="signin">Sign in</button><button class="btn" data-fly="resend" ${visitBusy ? "disabled" : ""}>${visitBusy ? "Sending" : "Send it again"}</button></div>` : `<p style="margin:28px 0 0">We'll send updates to <b style="color:var(--ink)">${esc(v.email)}</b> as we get them, to keep you informed</p><div class="nav"><button class="btn main" data-fly="enter">Go to my dashboard</button></div>`}`
-      : `<form id="fly-form" novalidate style="display:contents"><h1>${Q[k][0]}</h1><div>${Q[k][1]}</div>${err}<div class="nav"><button type="button" class="btn" data-fly="back" aria-label="Back">${icon("chevron-left")}</button><button class="btn main" ${visitBusy ? "disabled" : ""}>${k === "account" ? (visitBusy ? "Submitting" : "Submit") : "Next"}</button></div></form>`;
-    const f = v.sent ? 1 : Math.max(0, v.step) / FLY.length;
-    return `<div class="fly ${v.sent ? "sent" : ""}"><section class="panel"><div class="head"><a class="mark" href="#/home" aria-label="USAFL Umpires, home"><img src="icons/icon-192.png" alt="" /></a>${v.step >= 0 || v.sent ? line(f, "Sign-up progress") : `<a class="btn slim" href="#/home" style="margin-left:auto">Sign in</a>`}</div><div class="body ${visitDir ? "in" : ""}">${body}</div></section>
+      : `<form id="fly-form" novalidate style="display:contents"><h1>${Q[k][0]}</h1><div>${Q[k][1]}</div>${err}<div class="nav"><button type="button" class="btn" data-fly="back" aria-label="Back">${icon("chevron-left")}</button><button class="btn main" ${visitBusy ? "disabled" : ""}>${k === fly()[fly().length - 1] ? (visitBusy ? "Submitting" : "Submit") : "Next"}</button></div></form>`;
+    const f = v.sent ? 1 : Math.max(0, v.step) / fly().length;
+    return `<div class="fly ${v.sent ? "sent" : ""}"><section class="panel"><div class="head"><a class="mark" href="#/home" aria-label="USAFL Umpires, home"><img src="icons/icon-192.png" alt="" /></a>${v.step >= 0 || v.sent ? line(f, "Sign-up progress") : newcomer() ? "" : `<a class="btn slim" href="#/home" style="margin-left:auto">Sign in</a>`}</div><div class="body ${visitDir ? "in" : ""}">${body}</div></section>
       <section class="sky"><canvas id="globe" data-r="0.46" aria-hidden="true"></canvas><div class="odo" id="odo" aria-hidden="true"></div></section></div>`;
   }
   // Moves the globe to match the current question. Kept alive across renders so the flight never restarts.
@@ -374,7 +380,7 @@
   function flyTo(jump) {
     const c = $("#globe"); if (!c) return;
     const phone = matchMedia("(max-width: 820px)").matches; c.dataset.r = phone ? "0.6" : "0.44"; c.dataset.cy = phone ? "0.54" : "0.5";
-    const v = visit, k = v.sent ? "sent" : v.step < 0 ? "start" : FLY[v.step], p = PORTS[v.state], t = v.sent ? 1 : Math.max(0, v.step) / FLY.length;
+    const v = visit, k = v.sent ? "sent" : v.step < 0 ? "start" : fly()[v.step], p = PORTS[v.state], t = v.sent ? 1 : Math.max(0, v.step) / fly().length;
     const odo = $("#odo"), km = p ? globe.km(p.at) : 0;
     globe.ontick = (x) => { if (odo.isConnected) odo.innerHTML = p && k !== "home" ? `<b>${Math.round((km * (1 - x)) / 10) * 10 > 4 ? Math.round(km * (1 - x)).toLocaleString("en-US") : 0} km</b><span>to Cincinnati</span>` : ""; };
     if (k === "start") globe.go({ from: PORTS.VIC.at, t: 0.5, zoom: 1, at: [-160, 4], route: true }, jump);
@@ -393,15 +399,21 @@
     return v[k] ? null : ["Pick one"];
   }
   function flyNext(delta) {
-    const v = visit, k = FLY[v.step];
+    const v = visit, all = fly(), k = all[v.step], last = v.step === all.length - 1;
     if (delta > 0 && v.step >= 0) {
       // The last step rechecks every answer, so one started on an older version can't skip a question.
-      const at = k === "account" ? FLY.findIndex(visitGap) : v.step, gap = at < 0 ? null : visitGap(FLY[at]);
+      const at = last ? all.findIndex(visitGap) : v.step, gap = at < 0 ? null : visitGap(all[at]);
       if (gap) { v.step = at; visitError = gap[0]; visitDir = false; saveVisit(); render(); const el = gap[1] && $(`[data-v="${gap[1]}"], #${gap[1]}`); if (el) el.focus(); return; }
-      if (k === "account") { sendVisit(); return; }
+      if (last) { newcomer() ? sendSignedIn() : sendVisit(); return; }
     }
     visitError = ""; visitDir = true; v.step = Math.max(-1, v.step + delta); saveVisit(); render(); scrollTo(0, 0);
     const f = $("#fly-form input[autofocus]"); if (f && !matchMedia("(max-width: 820px)").matches) f.focus({ preventScroll: true });
+  }
+  async function sendSignedIn() {
+    const v = visit; visitBusy = true; visitError = ""; visitDir = false; render();
+    try { await handIn(visitAnswers(v), visitName()); v.email = me.email; v.confirm = false; v.sent = true; visitDir = true; saveVisit(); }
+    catch (e) { visitError = "Your answers didn't send. Check your connection and try again."; }
+    visitBusy = false; render();
   }
   async function sendVisit() {
     const v = visit, pass = $("#fly-pw").value; v.email = v.email.trim(); visitBusy = true; visitError = ""; visitDir = false; render();
@@ -645,7 +657,7 @@
       mode = "gate";
       if (e.status && e.status < 500) { Hub.forget(); gate.notice = "Your sign-in has expired. Sign in again."; } else gate.notice = "We couldn't reach the hub. Check your connection and reload.";
     }
-    if (route() === "visit") history.replaceState(null, "", location.pathname + location.search + "#/home");
+    if (route() === "visit" && !newcomer()) history.replaceState(null, "", location.pathname + location.search + "#/home");
     render();
   }
 
@@ -683,16 +695,17 @@
   const MOVED = { appointments: "games", events: "games", compliance: "accreditation", learning: "training", announcements: "news", "getting-started": "steps", ready: "checklist", more: "home" };
   function shell(r) {
     const badge = role === "staff" ? { documents: S.docsWaiting.length } : {}, cur = r === "training" && role === "staff" ? "" : r;
-    const links = NAV[role].map((n) => `<a href="#/${n[0]}" ${n[0] === cur ? 'aria-current="page"' : ""}>${icon(n[2])}<span>${n[1]}</span>${badge[n[0]] ? `<span class="count">${badge[n[0]]}</span>` : ""}</a>`).join("");
+    const links = navFor().map((n) => `<a href="#/${n[0]}" ${n[0] === cur ? 'aria-current="page"' : ""}>${icon(n[2])}<span>${n[1]}</span>${badge[n[0]] ? `<span class="count">${badge[n[0]]}</span>` : ""}</a>`).join("");
     const live = mode === "live", swap = !live || LIVE_ROLE[me.role] === "staff";
-    const bar = realVisitor() ? "" : `<div class="sample">${live ? `<span>Your profile${appsLive ? " and EOIs are" : " is"} live, the rest is sample data</span>` : `<span>Sample data</span>`}${swap ? `<label>Viewing as <select data-role aria-label="Viewing as">${Object.keys(ROLES).map((k) => `<option value="${k}" ${k === role ? "selected" : ""}>${ROLES[k]}</option>`).join("")}</select></label>` : ""}${live ? "" : "<button data-signin>Sign in</button>"}</div>`;
-    $("#top").innerHTML = `${bar}<div class="bar"><a class="mark" href="#/home"><img src="icons/icon-192.png" alt="" /><span>USAFL Umpires Hub</span></a><nav class="links" aria-label="Main">${links}</nav><div class="tools">${realVisitor() ? "" : `<a class="icon-btn" href="#/news" aria-label="News${unread() ? ", new post" : ""}" ${r === "news" ? 'aria-current="page"' : ""}>${icon("bell")}${unread() ? '<i class="dot"></i>' : ""}</a>`}<a class="face ${S.profile.photo ? "pic" : ""}" href="#/profile" aria-label="Profile">${S.profile.photo ? `<img src="${esc(S.profile.photo)}" alt="" />` : esc(initials(S.profile.full_name))}</a></div></div>`;
+    const bar = realOnly() ? "" : `<div class="sample">${live ? `<span>Your profile${appsLive ? " and EOIs are" : " is"} live, the rest is sample data</span>` : `<span>Sample data</span>`}${swap ? `<label>Viewing as <select data-role aria-label="Viewing as">${Object.keys(ROLES).map((k) => `<option value="${k}" ${k === role ? "selected" : ""}>${ROLES[k]}</option>`).join("")}</select></label>` : ""}${live ? "" : "<button data-signin>Sign in</button>"}</div>`;
+    $("#top").innerHTML = `${bar}<div class="bar"><a class="mark" href="#/home"><img src="icons/icon-192.png" alt="" /><span>USAFL Umpires Hub</span></a><nav class="links" aria-label="Main">${links}</nav><div class="tools">${realOnly() ? "" : `<a class="icon-btn" href="#/news" aria-label="News${unread() ? ", new post" : ""}" ${r === "news" ? 'aria-current="page"' : ""}>${icon("bell")}${unread() ? '<i class="dot"></i>' : ""}</a>`}<a class="face ${S.profile.photo ? "pic" : ""}" href="#/profile" aria-label="Profile">${S.profile.photo ? `<img src="${esc(S.profile.photo)}" alt="" />` : esc(initials(S.profile.full_name))}</a></div></div>`;
     $("#tabs").innerHTML = links;
   }
   let shown = "";
   function render() {
     const view = $("#view"), visiting = route() === "visit" && mode !== "loading";
-    if (visiting && mode === "live") { location.replace("#/home"); return; }
+    if (visiting && mode === "live" && !newcomer()) { location.replace("#/home"); return; }
+    if (newcomer() && visit.sent && !visiting) { startLive(); return; } // just sent it, so load their real dashboard
     if (MOVED[route()] && mode !== "gate") { location.replace("#/" + MOVED[route()]); return; }
     const out = mode === "gate" || mode === "loading" || visiting;
     document.body.classList.toggle("out", out); $("#bulk").classList.remove("on");
@@ -700,6 +713,7 @@
       document.body.classList.remove("focus"); view.className = "";
       if (mode === "loading") { view.innerHTML = `<div class="loading" role="status"><span class="sr">Signing you in</span><i></i><i></i><i></i></div>`; shown = ""; return; }
       if (visiting) {
+        if (newcomer() && visit.step < 0 && !visit.first) { const n = (me.full_name || "").trim().split(/\s+/); visit.first = n.shift() || ""; visit.last = n.join(" "); }
         const keep = $("#globe"), first = !keep, pw = $("#fly-pw") ? $("#fly-pw").value : ""; view.innerHTML = viewVisit(); if (pw && $("#fly-pw")) $("#fly-pw").value = pw;
         if (keep) $("#globe").replaceWith(keep); else { const c = $("#globe"); globe = window.HubGlobe(c); const g = globe; if (window.ResizeObserver) new ResizeObserver(() => { if (c.isConnected) g.repaint(); }).observe(c); c.addEventListener("click", (e) => { const b = c.getBoundingClientRect(), id = globe.hit(e.clientX - b.left, e.clientY - b.top); if (id) pickState(id); }); flown = null; }
         const at = visit.sent ? "sent" : visit.step + visit.state; if (at !== flown) { flyTo(first); flown = at; } else if (globe.ontick) flyTo(true);
@@ -709,7 +723,7 @@
       if (shown === "gate" + gate.view) typed.forEach(([id, v]) => { if ($("#" + id)) $("#" + id).value = v; }); // a redraw never loses what's typed
       shown = "gate" + gate.view; return;
     }
-    if (route() === "news" && realVisitor()) { location.replace("#/home"); return; }
+    if (realOnly() && (route() === "news" || (newcomer() && !["home", "profile"].includes(route())))) { location.replace("#/home"); return; }
     const r = route(), page = PAGES[r] && PAGES[r][role], key = role + location.hash;
     shell(r); if (r !== "training" || !parts()[1]) play = null;
     const html = page ? page(parts()[1]) : `${title("Page not found")}<a class="btn main" href="#/home">Go home</a>`;
@@ -717,7 +731,7 @@
     document.body.classList.toggle("focus", focus); view.innerHTML = html;
     if (key !== shown && !focus) { view.classList.remove("in"); void view.offsetWidth; view.classList.add("in"); } else view.classList.remove("in");
     shown = key; syncBulk();
-    document.title = (r === "home" ? "" : (NAV[role].find((n) => n[0] === r) || [0, cap(r)])[1] + " · ") + "USAFL Umpires Hub";
+    document.title = (r === "home" ? "" : (navFor().find((n) => n[0] === r) || [0, cap(r)])[1] + " · ") + "USAFL Umpires Hub";
     const tg = $("#trip-globe"); if (tg) { const from = (PORTS[S.visit.state] || { at: INLAND }).at, g = window.HubGlobe(tg); tg._g = g; g.go({ from, t: 0.5, at: [-155, 6], zoom: 1, route: true }, true); g.go({ from, t: 1, at: [-155, 6], zoom: 1, route: true, ms: 2200 }); g.spinnable(); }
   }
   const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
