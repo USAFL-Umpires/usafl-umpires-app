@@ -206,7 +206,9 @@
 
   // ---------- news ----------
   const AUDIENCE = { "": "Everyone", umpire: "Umpires", applicant: "Prospective Umpires" };
-  const news = () => S.announcements.filter((a) => role === "staff" || (!a.draft && (!a.audience || a.audience === (role === "visitor" ? "applicant" : role))));
+  // A signed-in Visiting Umpire only ever sees real information, and news posts aren't connected yet, so they get no News.
+  const realVisitor = () => mode === "live" && me.role === "applicant" && role === "visitor";
+  const news = () => (realVisitor() ? [] : S.announcements).filter((a) => role === "staff" || (!a.draft && (!a.audience || a.audience === (role === "visitor" ? "applicant" : role))));
   const unread = () => { const t = news().filter((a) => !a.draft)[0]; return t && store.get("usafl.hub.newsSeen") !== t.title; };
   function viewNews() {
     const t = news().filter((a) => !a.draft)[0]; if (t) store.set("usafl.hub.newsSeen", t.title);
@@ -361,7 +363,7 @@
     };
     const err = visitError ? `<p class="err" role="alert">${esc(visitError)}</p>` : "";
     const body = k === "start" ? `<h1>Come and umpire Nationals in Ohio</h1><p>The USAFL's 30th anniversary Nationals, <span style="white-space:nowrap">${NATS.dates}</span></p><details class="info"><summary>More info ${icon("chevron-down", "sm")}</summary><div>${plan([["Level", "Every umpire is welcome, whatever your experience"]].concat(COSTS))}<button class="btn" data-weekend>See the weekend</button></div></details><div class="nav"><button class="btn main" data-fly="next">Express interest</button><a class="btn" href="#/home">Sign in</a></div>`
-      : k === "sent" ? `<h1>You're on the list, ${esc(v.first)}</h1><div class="printer">${ticket(visitName(), visitAnswers(v))}</div>${v.confirm ? `<p style="margin:28px 0 0">Open the link we sent to <b style="color:var(--ink)">${esc(v.email)}</b> on any device, then sign in with your password</p>${err}<div class="nav"><button class="btn main" data-fly="signin">Sign in</button><button class="btn" data-fly="resend" ${visitBusy ? "disabled" : ""}>${visitBusy ? "Sending" : "Send it again"}</button></div>` : `<p style="margin:28px 0 0">We'll email updates to <b style="color:var(--ink)">${esc(v.email)}</b> as Nationals gets closer</p><div class="nav"><button class="btn main" data-fly="enter">Go to my dashboard</button></div>`}`
+      : k === "sent" ? `<h1>We've got your expression of interest</h1><div class="printer">${ticket(visitName(), visitAnswers(v))}</div>${v.confirm ? `<p style="margin:28px 0 0">Open the link we sent to <b style="color:var(--ink)">${esc(v.email)}</b> on any device, then sign in with your password</p>${err}<div class="nav"><button class="btn main" data-fly="signin">Sign in</button><button class="btn" data-fly="resend" ${visitBusy ? "disabled" : ""}>${visitBusy ? "Sending" : "Send it again"}</button></div>` : `<p style="margin:28px 0 0">We'll send updates to <b style="color:var(--ink)">${esc(v.email)}</b> as we get them, to keep you informed</p><div class="nav"><button class="btn main" data-fly="enter">Go to my dashboard</button></div>`}`
       : `<form id="fly-form" novalidate style="display:contents"><h1>${Q[k][0]}</h1><div>${Q[k][1]}</div>${err}<div class="nav"><button type="button" class="btn" data-fly="back" aria-label="Back">${icon("chevron-left")}</button><button class="btn main" ${visitBusy ? "disabled" : ""}>${k === "account" ? (visitBusy ? "Submitting" : "Submit") : "Next"}</button></div></form>`;
     const f = v.sent ? 1 : Math.max(0, v.step) / FLY.length;
     return `<div class="fly ${v.sent ? "sent" : ""}"><section class="panel"><div class="head"><a class="mark" href="#/home" aria-label="USAFL Umpires, home"><img src="icons/icon-192.png" alt="" /></a>${v.step >= 0 || v.sent ? line(f, "Sign-up progress") : `<a class="btn slim" href="#/home" style="margin-left:auto">Sign in</a>`}</div><div class="body ${visitDir ? "in" : ""}">${body}</div></section>
@@ -561,7 +563,7 @@
     };
     return `<div class="gate ${shown.startsWith("gate") ? "" : "in"}"><div class="crest"><canvas aria-hidden="true"></canvas><img src="img/logo.webp" width="765" height="645" alt="USAFL Umpires Association" /></div>
       <div class="side"><section class="mid">${V[g.view]()}</section>
-      <nav class="foot" aria-label="More"><button data-preview>See sample data</button><a href="${NATIVE ? BACK : ""}nationals/">Nationals 2026</a><a href="${NATIVE ? BACK : ""}privacy.html">Privacy</a><a href="${NATIVE ? BACK : ""}terms.html">Terms</a></nav></div></div>`;
+      <nav class="foot" aria-label="More"><a href="${NATIVE ? BACK : ""}nationals/">Nationals 2026</a><a href="${NATIVE ? BACK : ""}privacy.html">Privacy</a><a href="${NATIVE ? BACK : ""}terms.html">Terms</a></nav></div></div>`;
   }
   // The dot pattern from the orange cards, rolling slowly and swelling under the pointer.
   function rollDots(box) {
@@ -636,7 +638,9 @@
           const ticks = store.get("usafl.hub.visitDone") || []; S.visitSteps.forEach((s, i) => { s.done = i === 0 || ticks.includes(s.title) || !!(s.dates && S.visitDates); });
           visit = blankVisit(); store.set("usafl.hub.visit", null);
         }
-      } catch (e) { /* Still signed in; the answers stay on this device and are sent on the next visit. */ }
+      } catch (e) { // Still signed in, and any answers stay on this device to send on the next visit. Never fall back to sample data.
+        mode = "gate"; gate.view = "in"; gate.notice = "We couldn't load your details. Check your connection and reload the page.";
+      }
     } catch (e) {
       mode = "gate";
       if (e.status && e.status < 500) { Hub.forget(); gate.notice = "Your sign-in has expired. Sign in again."; } else gate.notice = "We couldn't reach the hub. Check your connection and reload.";
@@ -681,8 +685,8 @@
     const badge = role === "staff" ? { documents: S.docsWaiting.length } : {}, cur = r === "training" && role === "staff" ? "" : r;
     const links = NAV[role].map((n) => `<a href="#/${n[0]}" ${n[0] === cur ? 'aria-current="page"' : ""}>${icon(n[2])}<span>${n[1]}</span>${badge[n[0]] ? `<span class="count">${badge[n[0]]}</span>` : ""}</a>`).join("");
     const live = mode === "live", swap = !live || LIVE_ROLE[me.role] === "staff";
-    const bar = `<div class="sample">${live ? `<span>Your profile${appsLive ? " and EOIs are" : " is"} live, the rest is sample data</span>` : `<span>Sample data</span>`}${swap ? `<label>Viewing as <select data-role aria-label="Viewing as">${Object.keys(ROLES).map((k) => `<option value="${k}" ${k === role ? "selected" : ""}>${ROLES[k]}</option>`).join("")}</select></label>` : ""}${live ? "" : "<button data-signin>Sign in</button>"}</div>`;
-    $("#top").innerHTML = `${bar}<div class="bar"><a class="mark" href="#/home"><img src="icons/icon-192.png" alt="" /><span>USAFL Umpires Hub</span></a><nav class="links" aria-label="Main">${links}</nav><div class="tools"><a class="icon-btn" href="#/news" aria-label="News${unread() ? ", new post" : ""}" ${r === "news" ? 'aria-current="page"' : ""}>${icon("bell")}${unread() ? '<i class="dot"></i>' : ""}</a><a class="face ${S.profile.photo ? "pic" : ""}" href="#/profile" aria-label="Profile">${S.profile.photo ? `<img src="${esc(S.profile.photo)}" alt="" />` : esc(initials(S.profile.full_name))}</a></div></div>`;
+    const bar = realVisitor() ? "" : `<div class="sample">${live ? `<span>Your profile${appsLive ? " and EOIs are" : " is"} live, the rest is sample data</span>` : `<span>Sample data</span>`}${swap ? `<label>Viewing as <select data-role aria-label="Viewing as">${Object.keys(ROLES).map((k) => `<option value="${k}" ${k === role ? "selected" : ""}>${ROLES[k]}</option>`).join("")}</select></label>` : ""}${live ? "" : "<button data-signin>Sign in</button>"}</div>`;
+    $("#top").innerHTML = `${bar}<div class="bar"><a class="mark" href="#/home"><img src="icons/icon-192.png" alt="" /><span>USAFL Umpires Hub</span></a><nav class="links" aria-label="Main">${links}</nav><div class="tools">${realVisitor() ? "" : `<a class="icon-btn" href="#/news" aria-label="News${unread() ? ", new post" : ""}" ${r === "news" ? 'aria-current="page"' : ""}>${icon("bell")}${unread() ? '<i class="dot"></i>' : ""}</a>`}<a class="face ${S.profile.photo ? "pic" : ""}" href="#/profile" aria-label="Profile">${S.profile.photo ? `<img src="${esc(S.profile.photo)}" alt="" />` : esc(initials(S.profile.full_name))}</a></div></div>`;
     $("#tabs").innerHTML = links;
   }
   let shown = "";
@@ -705,6 +709,7 @@
       if (shown === "gate" + gate.view) typed.forEach(([id, v]) => { if ($("#" + id)) $("#" + id).value = v; }); // a redraw never loses what's typed
       shown = "gate" + gate.view; return;
     }
+    if (route() === "news" && realVisitor()) { location.replace("#/home"); return; }
     const r = route(), page = PAGES[r] && PAGES[r][role], key = role + location.hash;
     shell(r); if (r !== "training" || !parts()[1]) play = null;
     const html = page ? page(parts()[1]) : `${title("Page not found")}<a class="btn main" href="#/home">Go home</a>`;
@@ -753,7 +758,6 @@
     }
     if ((b = on("[data-fly]"))) { const a = b.dataset.fly; if (a === "next") flyNext(1); else if (a === "back") flyNext(-1); else if (a === "resend") resendVisit(); else if (a === "enter") startLive(); else if (a === "signin") { openGate("in", { email: visit.email }); go("#/home"); } return; }
     // sign in and out
-    if (on("[data-preview]")) { mode = "preview"; go("#/home"); return; }
     if (on("[data-signin]") || on("[data-signout]")) { const live = mode === "live"; mode = "gate"; me = null; Object.assign(gate, { view: "in", mail: "", error: "", notice: live ? "You're signed out." : "" }); if (live) { Hub.signOut(); history.replaceState(null, "", location.pathname + location.search + "#/home"); } render(); scrollTo(0, 0); return; }
     if (on("[data-resend]")) return resendMail();
     if (on("[data-google]")) { sessionStorage.setItem("usafl.hub.viaGoogle", "1"); Hub.googleUrl(location.origin + "/").then((u) => { location.href = u; }, () => toast("Google sign-in isn't available in this browser. Use your password.")); return; }

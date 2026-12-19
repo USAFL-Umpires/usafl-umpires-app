@@ -438,3 +438,4 @@ body.out, body.focus { background: var(--bg); } body.out #top, body.out #tabs { 
 }
 @media (max-width: 820px) and (min-height: 621px) and (max-height: 700px) { .fly .opts:has(> :nth-child(5)):not(.two) .choice { min-height: 48px; } }
 @media (max-width: 820px) and (min-height: 481px) and (max-height: 620px) { .fly .opts:has(> :nth-child(5)):not(.two):has(+ div) { gap: 4px; } .fly h1:has(+ div > .opts + div) { margin-bottom: 8px; } }
+@media (max-height: 480px) { .fly.sent h1 { font-size: 20px; } }
